@@ -14,7 +14,7 @@ python run.py verify runs/noise
 python run.py knowledge --channel-profile survey-noise-v1 --edition 1.0.0
 ```
 
-自建场景也可通过 `--scenario <manifest.json>` 载入。场景文件提供者负责提供原始场景许可。仓内示例为手工合成数据，官方场景及派生场景的数据目录由使用者在仓外提供。[场景清单](../knowledge/scenarios/field-survey/network.json) · [信道版本](../knowledge/channels/survey-noise-v1.json)
+自建场景也可通过 `--scenario <manifest.json>` 载入。自建或外部场景的数据目录与使用权限由运行方自行准备。仓内示例为手工合成数据，官方场景及派生场景的数据目录由使用者在仓外提供。[场景清单](../knowledge/scenarios/field-survey/network.json) · [信道版本](../knowledge/channels/survey-noise-v1.json)
 
 ## 单张工单
 

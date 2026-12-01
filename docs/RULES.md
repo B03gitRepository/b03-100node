@@ -16,14 +16,14 @@ python run.py examples runs/residual-example --components config/example-rules.j
 
 ## 提供方接口
 
-在继承 `config/components.json` 的清单中设置 `rules.id`、`rules.version` 和 `rules.entrypoint`。示例使用 `example_rules:build_rules`。运行器导入受信任的本地 Python 模块，为每个决策器调用一次 `build_rules(*, config)`。该初始化函数接收解析后的规则描述及 `options`，返回的对象提供以下两个方法。
+在继承 `config/components.json` 的清单中设置 `rules.id`、`rules.version` 和 `rules.entrypoint`。示例使用 `example_rules:build_rules`。运行器导入本地 Python 模块，为每个决策器调用一次 `build_rules(*, config)`。该初始化函数接收解析后的规则描述及 `options`，返回的对象提供以下两个方法。
 
 | 方法 | 输入与返回值 |
 | --- | --- |
 | `enumerate_actions(snapshot, authority, config, history=None)` | 枚举可用的结构化动作，逐项声明登记 ID、方法、含业务 ID 的作用域、候选池、预算和阶段。控制器使用本次已送达报告及权限构造动作目录并核对这些字段。 |
 | `solve_action(action, bound, context=None)` | 返回 `(target, audit)`。`bound['snapshot']['requests']` 中每项业务均须出现，取值为 `None` 或含有 `nodes`、`linkIds`、`allocatedBps` 的路径。以 `rule_component.bind_proposal(action, bound, target, audit)` 将结果绑定于本工单、快照、权限、预算配置、所选动作及目标。 |
 
-`bound` 携带 `identity`、`snapshot`、`authority` 和 `config`。快照包含已观测节点和链路、请求、当前分配及观测时刻。分配单位为线速 bit/s，每项请求还保留原始有效载荷速率。返回完整所需线速并满足时延、抖动、BER、丢包约束。可用容量已扣留既有预留和控制余量。健康及受保护业务保持原配置，只能更改所选工具获准写入的业务。提供方可实现工具目录的子集。使用固定或组合策略时应提供该策略在活动工单中选择的符号。
+`bound` 携带 `identity`、`snapshot`、`authority` 和 `config`。快照包含已观测节点和链路、请求、当前分配及观测时刻。分配单位为线速 bit/s，每项请求还保留原始有效载荷速率。返回完整所需线速并满足时延、抖动、BER、丢包约束。可用容量已扣留既有预留和控制余量。健康及受保护业务保持原配置，只能更改所选工具允许写入的业务。提供方可实现工具目录的子集。使用固定或组合策略时应提供该策略在活动工单中选择的符号。
 
 控制器传递隔离的输入，为每个决策器保存私有求解上下文。枚举时提供上下文副本。求解器可以跨工单缓存路径。控制器依据本次快照独立核验业务名单、可写范围、路径契约、变更预算及声明的搜索次数。设备下发前仍执行初配准入与原生分组 QoS 检查。
 
@@ -31,7 +31,7 @@ python run.py examples runs/residual-example --components config/example-rules.j
 
 ## 登记独立规则
 
-M 示例由规则提供方实现确定性选路。优先队列先取剩余瓶颈容量较大的可用链路，以时延和链路序列打破并列。每接入一项业务先扣除其预留，再考虑下一项获准业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
+M 示例由规则提供方实现确定性选路。优先队列先取剩余瓶颈容量较大的可用链路，以时延和链路序列打破并列。每接入一项业务先扣除其预留，再考虑下一项可写业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
 
 ```bash
 python run.py run --components config/branch-rules.json --policy M --record-component-io --output runs/branch-m
@@ -100,7 +100,7 @@ RC 直接生成释放计划。回执中 `tool_choice.method="lifecycle"`、`sele
 | 全部局部搜索的试配次数 | 4,000 |
 | 局部搜索轮数 | 3 |
 
-当前路径有效时，可进入八条路径的候选筛选。设置 `config.max_path_hops` 可限制新路径跳数。`config.t096_max_changed_services` 限制包括释放在内的总变更数，默认取可执行业务数。提供方报告 `localEvaluations`、`passes`、`maxChangedServices` 及逐业务 `pathSearch`。控制器依据实际配置核对变更数和预算计数，各受信任的 Python 提供方负责执行自己的搜索上限。
+当前路径有效时，可进入八条路径的候选筛选。设置 `config.max_path_hops` 可限制新路径跳数。`config.t096_max_changed_services` 限制包括释放在内的总变更数，默认取可执行业务数。提供方报告 `localEvaluations`、`passes`、`maxChangedServices` 及逐业务 `pathSearch`。控制器依据实际配置核对变更数和预算计数，各规则提供方负责执行自己的搜索上限。
 
 ## 工单证据与计时
 

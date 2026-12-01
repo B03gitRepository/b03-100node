@@ -50,7 +50,7 @@ python run.py verify runs/local-probes --strict-source \
 
 `build(settings)` 接收隔离的对象，返回所选引擎 `resnet.simulation.simulation.Simulation` 的子类。其 `adapter_id`、`adapter_version` 和 `contract_version` 必须与清单一致。构造函数接收原生场景、仿真配置、运行目录及 `decision_policy` 关键字。运行时依赖原生 SimPy 时钟、分组链路与队列、控制器、节点执行器、指令和查询接口、状态、计数及 `advance`、`summary`、`log`、`close`。提供方保留这些接口及交付语义，主控在其上接入计量钩子和设备闭环。[提供方样例](../src/example_simulator.py) · [适配器与身份检查](../src/simulator_component.py)
 
-物理事件、真实链路及设备状态供仿真器与评价器使用。设备探针采样本地状态，控制器以分组到达时刻标记观测。OM/RC 只取得作用域、已送达报告及查询回复的副本。提供方作为受信任的 Python 代码与引擎同进程运行。角色接口只提供相应观测与权限。
+物理事件、真实链路及设备状态供仿真器与评价器使用。设备探针采样本地状态，控制器以分组到达时刻标记观测。OM/RC 只取得作用域、已送达报告及查询回复的副本。提供方以本地 Python 模块形式与引擎同进程运行。角色接口只提供相应观测与权限。
 
 ## 使用兼容的引擎版本
 
@@ -104,4 +104,22 @@ python run.py verify runs/official --require-complete-drain --report runs/offici
 
 ## 官方 HTTP 状态查询
 
-通过环境变量 `B03_OPEN_BASE_URL` 和 `B03_OPEN_TOKEN` 指定已获授权的实例。运行 `python run.py official-status --wait-seconds 5` 查询就绪情况。业务路径用 `--service ID --expected-path PATH_ID` 核验，调整期间继续查询，收到成功且路径相符后确认。启用等待时，读取超时或连接中断可在剩余时间内重传，同一条查询的重传沿用 `X-Retry-Of`。收到初始化、路径调整或限流状态后的下次查询按正常调用计数。
+接入赛事线上仿真服务时，通过环境变量 `B03_OPEN_BASE_URL`（服务地址，默认 `http://127.0.0.1:10100`，也可用 `--base-url` 覆盖）和 `B03_OPEN_TOKEN`（访问令牌）配置目标实例：
+
+```sh
+# 1. 查询场景是否就绪（最多等待 5 秒轮询）
+python run.py official-status --wait-seconds 5
+
+# 2. 核验指定业务是否已切换到目标路径 pathId
+python run.py official-status --service SERVICE_ID --expected-path PATH_ID --wait-seconds 8
+```
+
+命令以 JSON 输出查询状态，并通过进程退出码指示结果：
+
+| 退出码 | 含义 |
+|---:|---|
+| `0` | 场景已就绪，或目标业务已生效且路径与 `--expected-path` 一致 |
+| `3` | 实例仍在初始化、路径调整中或触发限流，需继续等待 |
+| `1` | 请求失败、鉴权异常或生效路径与预期不匹配 |
+
+启用 `--wait-seconds` 时：若发生读取超时或连接中断，客户端会在剩余时间内自动重传，并在同一条查询的重传请求中复用 `X-Retry-Of` 请求头；收到初始化、路径调整或限流响应后的后续轮询则按新一轮正常查询计数。

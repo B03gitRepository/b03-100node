@@ -2,7 +2,7 @@
 
 > 本仓库为 **100 节点** 分组仿真协作基线（与另一规模共用同一套组件接口和评测闭环）。
 >
-> 核心导航：[四组契约、样例与自测](collab/README.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md)
+> 核心导航：[四组契约、样例与自测](collab/README.md) · [工单经验指南](docs/EXPERIENCE.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md)
 
 ---
 
@@ -61,7 +61,7 @@ python run.py verify runs/first --report runs/first-check.json
 
 - **本仓默认配置**：对应官方场景 `data/scenarios/sce20261012-conf01/sce03/`、默认脚本 **`01`**（3 条授权业务、固定工具 `I`、残余准入）；默认参考权重为 **`v372（动作映射 A–L）`**。全量业务可加 `--services all`，更多参数见 `python run.py run --help`。
 - **训练与采样入口**：20 / 100 节点统一通过 `episode.py sample` 与 `episode.py evaluate` 采样工单轨迹并获取 `U / W` 评价，模型组可自由接入自家训练器（详见 [collab/model/README.md](collab/model/README.md)）；本仓同时内置 `train.py step` / `train.py restore` 在线 PPO 参考入口（面向 `v374` 与脚本 `04/05`，详见 [docs/MODEL.md](docs/MODEL.md)）。
-- **工单经验**：已核验工单可显式采集和冻结，下一单可通过配置使用或关闭。[采集、部署和断库复验](docs/EXPERIENCE.md)
+- **工单经验**：支持从已核验工单显式采集并冻结经验，在后续工单中按配置开启或关闭对比（默认关闭），详见 [工单经验采集与使用指南](docs/EXPERIENCE.md)。
 - **源码单测**：运行 `python -B -m unittest discover -s tests`。
 
 **进阶用法按需查阅**（不在首页堆命令）：
@@ -75,12 +75,12 @@ python run.py verify runs/first --report runs/first-check.json
 ## 四、目录速览与协作约定
 
 ```text
-├── run.py / episode.py / train.py  # 运行核验、统一采样评价与参考训练入口
+├── run.py / episode.py / train.py / experience.py  # 运行核验、采样评价、参考训练与经验采集入口
 ├── collab/                         # 四组黑盒开工包（精简契约、合成样例与离线自测 check.py）
 ├── config/                         # 默认组件清单 (components.json) 及各组替换示例配置
 ├── src/                            # OM/RC、A2A、唯一设备执行、逐跳读回与各组件适配器实现
 ├── simulator/                      # 分组网络仿真引擎 resnet_py 源码
-├── knowledge/                      # 版本化技术知识 JSON
+├── knowledge/                      # 版本化技术知识、计算公式与经验采集/冻结模块
 ├── docs/                           # 架构图、交互流程演示页及四组详细接口文档
 └── tests/                          # 源码与契约回归测试
 ```

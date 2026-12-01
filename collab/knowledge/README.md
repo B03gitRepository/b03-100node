@@ -26,7 +26,7 @@
 | **现有接口可直接支持** | 按已登记的工单症状筛选条目 | `config/knowledge-om.json` 把五种诊断或清理状态映射到本版条目，RC 按同一快照复核命中和受影响业务。按故障图形相似度检索需另行扩展。 |
 | **超出当前范围** | 智能体自主决定何时查、查什么 | 当前由宿主按配置在固定时机注入，尚不支持 OM 或模型在决策过程中自主发起多轮提问 |
 | **超出当前范围** | 透传结构化数值/特征/权重载荷 | 宿主从源条目提取上述 5 项，再加入版本。查询结果只交付这 6 项 |
-| **长期架构底线**（不开放） | 改写写权限、原始 QoS 或强制下发 | 知识库始终为只读参考，不参与写权限签发与设备直接写入 |
+| **架构边界（只读约束）** | 改写写权限、原始 QoS 或强制下发 | 知识库始终为只读参考，不参与写权限签发与设备直接写入 |
 
 ---
 
@@ -164,4 +164,4 @@ python run.py run --policy X --components config/collab-rules-knowledge.json --o
 python run.py verify runs/ranked --components config/collab-rules-knowledge.json --strict-source
 ```
 
-[核验归档的采集、冻结及复验](../../docs/EXPERIENCE.md)
+**延伸阅读（工单经验）**：如何从已核验工单采集、冻结、导出并独立复核经验，见 [docs/EXPERIENCE.md](../../docs/EXPERIENCE.md)。

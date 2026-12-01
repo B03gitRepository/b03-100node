@@ -137,6 +137,7 @@ build_rules(*, config) -> provider
 ```sh
 python -I collab/rules/check.py
 python -I collab/rules/check.py --provider path/to/your_rule.py --registration path/to/registration.json
+python -I collab/rules/check.py --edition budget-v1
 python -I collab/rules/check.py --export-kit ./rule-kit
 ```
 
@@ -149,4 +150,4 @@ python run.py verify runs/rule-x --components config/collab-rules-knowledge.json
 
 在同一授权工单上，可分别使用 `config/collab-rules.json`（默认排序）、`config/collab-rules-knowledge.json`（时延优先）与 `config/collab-ranked-hops.json`（跳数优先）对照效果；回执 `solver_audit.rulePatch` 记录原请求、实际补丁、审计字段及实测耗时。
 
-[普通与预算规则的版本选择及仓外自测](../../docs/EXPERIENCE.md)
+**延伸阅读（工单经验）**：普通规则与预算规则（`budget-v1`）的经验绑定及仓外独立自测，见 [docs/EXPERIENCE.md](../../docs/EXPERIENCE.md)。

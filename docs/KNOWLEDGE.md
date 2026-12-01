@@ -40,9 +40,9 @@ python run.py knowledge --components config/example-knowledge.json --id K044
 
 ## 检查 RC 实际查阅的知识
 
-首次获准调用求解器时处理初配。在残余接入模式下，OM 交付可写的待接入业务或需求修订后，RC 于工具选定后、初配求解前查询 K044。回执记录工单、快照、工具，以及触发业务的需求版本、观测时刻和到达时刻。
+首次允许调用求解器时处理初配。在残余接入模式下，OM 交付可写的待接入业务或需求修订后，RC 于工具选定后、初配求解前查询 K044。回执记录工单、快照、工具，以及触发业务的需求版本、观测时刻和到达时刻。
 
-命中 K044 时，RC 对照原求解提案核查初配。已提出的路径保持固定，新增业务须属于获准的漏接集合，待接入和新增业务均保持原线路速率。初配、分组 QoS 核查和设备读回分别执行。回执按业务记录所选规则是否提出接入、是否补搜、是否补接和是否发出安装请求。所选知识版没有 K044 时，记录空结果并沿配置继续。
+命中 K044 时，RC 对照原求解提案核查初配。已提出的路径保持固定，新增业务须属于已授权的漏接集合，待接入和新增业务均保持原线路速率。初配、分组 QoS 核查和设备读回分别执行。回执按业务记录所选规则是否提出接入、是否补搜、是否补接和是否发出安装请求。所选知识版没有 K044 时，记录空结果并沿配置继续。
 
 ```bash
 python run.py run --policy I --components config/example-knowledge.json --record-component-io --output runs/index-work
@@ -58,6 +58,15 @@ python run.py examples runs/index-work --output runs/index-io.json
 
 ## 规则插件更新后如何使用训练经验
 
-外部规则参与经验选策时使用可独立回验的动作目录（`rules.contractVersion=b03.rules.patch.v2`）。给这类规则登记新的在线经验时，在知识配置中将 `experienceBinding.schema` 设为 `b03.knowledge.experience.binding.v2`。从通过核验的训练工单 `CONDITIONS.json` 调用 `archived_rule_source(components, provenance, implementationSha256)`，把返回值写入经验版的 `toolSemanticsSha256`。只合并规则来源相同、符合训练分集的样本。运行时组件加载器自动核对工厂、已登记的本地助手与资产、实际生效的规则发行包和共享公式。合作方应在规则的 `provenance` 中登记所用的辅助模块、资产和发行包。更新后重新核对训练来源。旧内置经验和原版回执仍按登记版本核验。[规则来源接口](../knowledge/experience_rule_source.py) · [依赖登记](PROVENANCE.md)
+当自定义规则插件（须采用可独立回验的 `rules.contractVersion = b03.rules.patch.v2`）需要接入冻结经验时，按以下 4 步绑定规则来源，避免旧经验误用到已改动的求解器上：
 
-单独执行 `run.py knowledge` 时只加载技术知识提供方。切换至真实工单时才核对规则经验及其来源。内置 B/I 的配对经验使用本规则版本；为 G/H/J 生成经验前，还需将实际使用的数值求解发行包及依赖纳入来源登记。
+1. **声明 v2 经验绑定格式**：在组件清单的 `knowledge.experienceBinding` 中将 `schema` 设为 `b03.knowledge.experience.binding.v2`。
+2. **计算规则来源指纹**：从已核验训练工单的 `CONDITIONS.json` 调用 `archived_rule_source(components, provenance, implementationSha256)`（见 [规则来源接口](../knowledge/experience_rule_source.py)），将返回值写入经验版的 `toolSemanticsSha256`。
+3. **仅合并同源训练样本**：冻结经验时只合并规则来源指纹一致且属于训练集的样本。
+4. **登记规则依赖并随更新重算**：在规则配置的 `provenance` 中完整登记用到的辅助模块、资产文件和发行包（见 [依赖登记](PROVENANCE.md)）；规则实现或依赖更新后重新计算来源并生成新经验版。
+
+运行工单时，组件加载器会自动核对规则工厂、本地辅助模块与资产、实际生效的发行包以及共享公式；旧版内置经验与历史回执继续按各自登记版本核验。
+
+补充说明：
+- 单独执行 `run.py knowledge` 只加载只读技术知识提供方，切到真实工单运行时才核对规则经验及其来源。
+- 内置 `B` / `I` 的配对经验直接使用本规则版本指纹；若后续为 `G` / `H` / `J` 生成经验，需先把实际使用的数值求解发行包及依赖登记进 `provenance`。
