@@ -62,8 +62,8 @@ python experience.py freeze \
 **采集与冻结的核心口径**：
 
 - **采集复核**：`collect` 逐项检查工单文件完整性、源码提交、严格核验报告、完整排空状态、业务名单与写权限，只导入合规工单。
-- **同条件配对比较**：`freeze` 仅在同快照、同前序动作、同写权限、同工具语义和同时间窗下对比两臂；取两臂中较晚完成设备确认的时刻到下一次干扰前作为共同归因窗口，统一以**整窗未加权未保障业务秒 `U`** 择优。
-- **准入门槛与回退**：新建议至少需要两个独立物理种子一致支持；单臂样本、差异落在测量噪声范围内、正反结论冲突或共同窗口为空的样本会自动跳过，并在审计清单中记明原因。
+- **同条件配对比较**：`freeze` 仅在同快照、同前序动作、同写权限、同工具语义和同时间窗下对比开启与关闭两组方案；取两组中较晚完成设备确认的时刻到下一次干扰前作为共同归因窗口，统一以**整窗未加权未保障业务秒 `U`** 择优。
+- **准入门槛与回退**：新建议至少需要两个独立物理种子一致支持；缺少对照的单组样本、差异落在测量噪声范围内、正反结论冲突或共同窗口为空的样本会自动跳过，并在审计清单中记明原因。
 - **首单比较范围与内容分层**：首次工具建议比较 `B` 与 `I`，首次 `X` 预算建议比较共享预算与同优先级预留预算。加权指标 `W`、原始工单摘要与本机路径仅留在审计清单；生成的运行时冻结资产只保留无实体编号的特征观测区间、训练证据支持数（`support`）和参数语义。
 
 ---
@@ -81,16 +81,16 @@ python experience.py export \
   --output ./frozen-kit
 python experience.py check --kit ./frozen-kit --edition "$EDITION_SHA"
 
-# 2. 同条件下分别运行开启臂与关闭臂，并做严格核验
+# 2. 同条件下分别运行开启组与关闭组，并做严格核验
 python run.py run --policy model --components ./frozen-kit/on.json --output runs/on
 python run.py run --policy model --components ./frozen-kit/off.json --output runs/off
 python run.py verify runs/on --components ./frozen-kit/on.json --strict-source --require-complete-drain --report runs/on-verified.json
 python run.py verify runs/off --components ./frozen-kit/off.json --strict-source --require-complete-drain --report runs/off-verified.json
 ```
 
-- **公平对照要求**：开启臂（`on.json`）与关闭臂（`off.json`）须使用相同的场景数据、时钟设置、业务名单与随机种子。
+- **公平对照要求**：开启组（`on.json`）与关闭组（`off.json`）须使用相同的场景数据、时钟设置、业务名单与随机种子。
 - **预算路线用法**：将 `freeze` 的 `--kind` 改为 `budget`，将 `freeze` 与 `export` 两处的 `--profile` 改为 `config/experience-budget-v1.json`，运行工单时使用 `--policy X`。
-- **可追溯与严格复现**：严格复现需保持原 Git 提交、同版仿真引擎、数据资产及该次导出的配置文件。经验库中的 `train/facts` 按内容寻址，`editions/<SHA>/lineage` 可追查每条冻结建议对应的两臂工单、反馈结果、共同窗口与准入原因。
+- **可追溯与严格复现**：严格复现需保持原 Git 提交、同版仿真引擎、数据资产及该次导出的配置文件。经验库中的 `train/facts` 按内容寻址，`editions/<SHA>/lineage` 可追查每条冻结建议对应的对照工单、反馈结果、共同窗口与准入原因。
 
 ---
 

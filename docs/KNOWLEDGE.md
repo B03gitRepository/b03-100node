@@ -54,18 +54,18 @@ python run.py examples runs/index-work --output runs/index-io.json
 
 ## 查询计算公式
 
-`python run.py knowledge --formulas --id packet.wire-rate` 返回公式的操作标识、参数、单位、适用条件、来源、版本和摘要。可用 `--topic 容量` 按主题查询，或用 `--edition 1.0.0` 指定版本。11 个公式编号与定义保存在[计算口径知识版](../knowledge/formulas-v1.json)。控制器、规则、计量与核验绑定同一版[计算函数](../src/b03_formulas.py)。新工单随回执归档公式声明和生效参数。公式查询与 OM、规则、模型的可选知识注入独立。新增口径时登记新编号或版本，并补齐相应计算实现、数值用例与回执读取分支，保留旧版声明及历史读验。后续智能体可通过相同的编号或主题查询取得带来源的结果，是否采纳仍由工单权限和所选策略决定。
+`python run.py knowledge --formulas --id packet.wire-rate` 返回公式的操作标识、参数、单位、适用条件、来源、版本和摘要。可用 `--topic 容量` 按主题查询，或用 `--edition 1.0.0` 指定版本。11 个公式编号与定义保存在[计算口径知识版](../knowledge/formulas-v1.json)。控制器、规则、计量与核验绑定同一版[计算函数](../src/b03_formulas.py)。新工单随回执归档公式声明和生效参数。公式查询与 OM、规则、模型的可选知识注入独立。新增口径时登记新编号或版本，并补齐相应计算实现、数值用例与回执读取分支，保留旧版声明及历史离线复核。后续智能体可通过相同的编号或主题查询取得带来源的结果，是否采纳仍由工单权限和所选策略决定。
 
 ## 规则插件更新后如何使用训练经验
 
-当自定义规则插件（须采用可独立回验的 `rules.contractVersion = b03.rules.patch.v2`）需要接入冻结经验时，按以下 4 步绑定规则来源，避免旧经验误用到已改动的求解器上：
+当自定义规则插件（须采用可独立复核的 `rules.contractVersion = b03.rules.patch.v2`）需要接入冻结经验时，按以下 4 步绑定规则来源，避免旧经验误用到已改动的求解器上：
 
 1. **声明 v2 经验绑定格式**：在组件清单的 `knowledge.experienceBinding` 中将 `schema` 设为 `b03.knowledge.experience.binding.v2`。
 2. **计算规则来源指纹**：从已核验训练工单的 `CONDITIONS.json` 调用 `archived_rule_source(components, provenance, implementationSha256)`（见 [规则来源接口](../knowledge/experience_rule_source.py)），将返回值写入经验版的 `toolSemanticsSha256`。
 3. **仅合并同源训练样本**：冻结经验时只合并规则来源指纹一致且属于训练集的样本。
 4. **登记规则依赖并随更新重算**：在规则配置的 `provenance` 中完整登记用到的辅助模块、资产文件和发行包（见 [依赖登记](PROVENANCE.md)）；规则实现或依赖更新后重新计算来源并生成新经验版。
 
-运行工单时，组件加载器会自动核对规则工厂、本地辅助模块与资产、实际生效的发行包以及共享公式；旧版内置经验与历史回执继续按各自登记版本核验。
+运行工单时，组件加载器会自动核对规则初始化入口、本地辅助模块与资产、实际生效的发行包以及共享公式；旧版内置经验与历史回执继续按各自登记版本核验。
 
 补充说明：
 - 单独执行 `run.py knowledge` 只加载只读技术知识提供方，切到真实工单运行时才核对规则经验及其来源。

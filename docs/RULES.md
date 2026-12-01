@@ -31,7 +31,7 @@ python run.py examples runs/residual-example --components config/example-rules.j
 
 ## 登记独立规则
 
-M 示例由规则提供方实现确定性选路。优先队列先取剩余瓶颈容量较大的可用链路，以时延和链路序列打破并列。每接入一项业务先扣除其预留，再考虑下一项可写业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
+M 示例由规则提供方实现确定性选路。优先队列先取剩余瓶颈容量较大的可用链路，容量相同时依次按时延更小、链路序更靠前优先。每接入一项业务先扣除其预留，再考虑下一项可写业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
 
 ```bash
 python run.py run --components config/branch-rules.json --policy M --record-component-io --output runs/branch-m
@@ -97,7 +97,7 @@ RC 直接生成释放计划。回执中 `tool_choice.method="lifecycle"`、`sele
 | 每项业务向生成器请求的路径数 | 32 |
 | 每项业务保留的候选路径数 | 8 |
 | 每次局部变更的业务数 | 2 |
-| 全部局部搜索的试配次数 | 4,000 |
+| 全部局部搜索的评估次数 | 4,000 |
 | 局部搜索轮数 | 3 |
 
 当前路径有效时，可进入八条路径的候选筛选。设置 `config.max_path_hops` 可限制新路径跳数。`config.t096_max_changed_services` 限制包括释放在内的总变更数，默认取可执行业务数。提供方报告 `localEvaluations`、`passes`、`maxChangedServices` 及逐业务 `pathSearch`。控制器依据实际配置核对变更数和预算计数，各规则提供方负责执行自己的搜索上限。
@@ -108,9 +108,9 @@ RC 直接生成释放计划。回执中 `tool_choice.method="lifecycle"`、`sele
 
 对外部求解器，从绑定工单到最终计划组装的 RC 耗时计入下发时钟，可选样例复制耗时单列。`decision_wall_ns` 等于 `tool_choice.selectionWallNs + solver_wall_ns + component_timing.chargedComponentWallNs`。`solver_wall_ns` 含求解器调用和初配准入。其余计费含准备、目录枚举与核验、输入隔离、独立提案核验及最终计划检查。`component_timing` 另列 `setupWallNs`、`catalogHookWallNs`、`catalogGuardWallNs`、`solverHookWallNs`、`proposalGuardWallNs`、`postProposalWallNs`，其中时间已包含在计费总量内。`sampleCopyWallNs` 在下发时钟外记录，提案返回后才进行传输和日志写入。
 
-内置求解器沿用 `decision_wall_ns = tool_choice.selectionWallNs + solver_wall_ns`。外部求解器的 `setupWallNs` 含绑定工单和首次初始化。`catalogGuardWallNs` 和 `proposalGuardWallNs` 含接口调用所需的控制端准备及校验。`postProposalWallNs` 含分组 QoS、设备计划、线速账及快照摘要。汇总时直接用正式计费总量。
+内置求解器沿用 `decision_wall_ns = tool_choice.selectionWallNs + solver_wall_ns`。外部求解器的 `setupWallNs` 含绑定工单和首次初始化。`catalogGuardWallNs` 和 `proposalGuardWallNs` 含接口调用所需的控制端准备及校验。`postProposalWallNs` 含分组 QoS、设备计划、线速核算及快照摘要。汇总时直接用正式计费总量。
 
-## 重演导出的 I 提案
+## 离线复现导出的 I 提案
 
 完成上述 `verify` 和 `examples` 后，在仓库根目录使用相同环境执行下列代码。先核对登记身份和工具，再对照确定性示例 I 的完整目标与审计。
 
@@ -137,6 +137,6 @@ assert validate_proposal(bound["snapshot"], bound["config"], bound["authority"],
 print(sample["work"], audit["targetHash"])
 ```
 
-其他工具可能在审计中报告实测 CPU 或墙钟耗时。对这类工具应比较目标、绑定及确定性搜索字段。对原工单运行 `verify` 可核验设备确认与分组计账。
+其他工具可能在审计中报告实测 CPU 或实际运行耗时。对这类工具应比较目标、绑定及确定性搜索字段。对原工单运行 `verify` 可核验设备确认与分组核算。
 
 规则测试运行 `python -B -m unittest discover -s tests -p test_rule_component.py`。完整测试运行 `python -B -m unittest discover -s tests -v`。
