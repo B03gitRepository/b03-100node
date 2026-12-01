@@ -127,7 +127,7 @@ def check_consumption(row, registration, patch, *, replay=False):
         if extra is not None:raise ValueError("规则参数投递给了未启用的动作")
         return {"effective":None,"used":[]}
     if not patch:
-        raise ValueError("经验调用动作缺少实际补丁")
+        raise ValueError("核验规则是否采用经验参数时，缺少本次求解的配置补丁")
     msg,reply=patch["input"],patch["output"]
     actual_rows=[v for v in msg.get("knowledgeContext",[]) if v.get("schema")==ROW]
     if actual_rows != ([extra] if extra else []):

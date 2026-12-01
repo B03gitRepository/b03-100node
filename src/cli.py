@@ -113,7 +113,7 @@ def main(argv=None, *, on_policy_ready=None):
                      help="工单模式下默认启用第 2 版失联挂起清理（v2）；加 --no-defer-unreachable-cleanup 可切回 v1")
     run.add_argument("--drop-install-ack", action="store_true", help="测试开关：模拟丢失一次原生安装回执")
     run.add_argument("--output", type=Path, required=True)
-    check = actions.add_parser("verify", help="离线核验因果观测证据、原生设备写入、五项 QoS 与分组守恒核对")
+    check = actions.add_parser("verify", help="离线核验因果观测证据、原生设备写入、五项 QoS 和分组守恒情况")
     check.add_argument("directory", type=Path)
     check.add_argument("--require-complete-drain", action="store_true",
                        help="开启排空完结硬门禁：若排空截止时仍有未结工单或未记录排空状态，则验收失败（返回非零）")

@@ -50,7 +50,7 @@ def verify_rule_calls(plan, calls):
             raise ValueError("无规则经验投递的工单出现规则经验计时")
         return
     if tuple(row["operation"] for row in rows) != expected:
-        raise ValueError("规则载荷投递或实际求解调用核验的计时缺失或重复")
+        raise ValueError("参数投递或规则采纳核验的计时记录缺失或重复")
     for row, field in zip(rows, ("prepareNs", "auditNs")):
         inner = delivery.get(field)
         if type(inner) is not int or not 0 <= inner <= row["to"] - row["from"]:
@@ -74,7 +74,7 @@ def verify(conditions,events):
         ordered=[pts[key] for key in POINTS if due or key not in ("legalChoice","consumerChecked")]
         if (any(type(x) is not int or x<0 for x in ordered) or ordered!=sorted(ordered)
                 or not due and (pts["legalChoice"] is not None or pts["consumerChecked"] is not None)):
-            raise ValueError("合法选择、调用、A2A和缓存时钟的先后不符")
+            raise ValueError("工具选择、经验采纳核验、A2A 与缓存事件的时间顺序不符")
         c=p["host_clock"]["parts"]
         if (pts["copyDone"]<c["snapshotCopyNs"] or pts["controllerDispatch"]-pts["copyDone"]!=c["controllerPrepareNs"]
                 or pts["controllerReply"]-pts["controllerDispatch"]!=c["outerExchangeNs"]
@@ -91,7 +91,7 @@ def verify(conditions,events):
             if ops[label]!=1:raise ValueError("缺少 OM 交接的实际查询或核查")
         for label in ("experience.observe","experience.query","experience.consume"):
             if ops[label]!=int("experience_work_order" in p):
-                raise ValueError("经验提取、检索或调用次数与真实回执不符")
+                raise ValueError("经验特征提取、查询或采纳核验的次数与工单回执不符")
         if ops["opening.lookup"]!=int("openingAdmission" in p["solver_audit"]):
             raise ValueError("首单补接查询与真实求解阶段不符")
         for label in ("opening.check","opening.outcome"):

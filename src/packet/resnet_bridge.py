@@ -87,7 +87,7 @@ def installed_path(sim, sid):
 
 
 def attach_device_readers(sim):
-    """在仿真时钟首次推进前，为每个节点挂载本地只读状态采集器。"""
+    """在仿真时钟首次推进前，为每个节点接入本地只读状态采集器。"""
 
     def port(node, executor):
         def read(sid, epoch):

@@ -31,7 +31,7 @@ python run.py examples runs/residual-example --components config/example-rules.j
 
 ## 登记独立规则
 
-M 示例由规则提供方实现确定性选路。优先队列先取剩余瓶颈容量较大的可用链路，容量相同时依次按时延更小、链路序更靠前优先。每接入一项业务先扣除其预留，再考虑下一项可写业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
+M 示例由规则提供方实现确定性选路。优先队列先取瓶颈链路剩余容量较大的候选路径。容量相同时，累计时延较小者优先。时延也相同时，按链路 ID 序列的字典序选取。每接入一项业务先扣除其预留，再考虑下一项可写业务，并检查原带宽、时延、抖动、BER、丢包和跳数限制。控制器校验、分组安装与逐跳读回沿用默认接口。[求解器源码](../src/branch_rules.py) · [登记清单](../config/branch-rules.json)
 
 ```bash
 python run.py run --components config/branch-rules.json --policy M --record-component-io --output runs/branch-m

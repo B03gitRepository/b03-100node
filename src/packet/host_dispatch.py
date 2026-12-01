@@ -1,4 +1,4 @@
-"""原生工单下发与终签的触发门控。只依据已送达缓存和本地记录检查是否需要重核。"""
+"""在设备下发和工单最终签收前，依据已送达的观测和本地记录判断是否需要重新核验。"""
 from time import perf_counter_ns
 
 SCHEMA = "b03.packet.host-dispatch.v1"
@@ -12,7 +12,7 @@ def enabled(simulator):
 
 
 def lease(loop, now, links, demands):
-    """汇总权限、QoS、链路占用余量、读回版本的当前状态及下一次可能到期的证据时刻。"""
+    """记录权限、QoS、各链路已预留的带宽和设备读回版本，并返回观测最早可能过期的时刻。"""
     key = loop._planning_inputs(links, demands, now)
     ttl = links.get("max_staleness_ns", loop.config["observation_ttl_ns"])
     demand_ttl = demands.get("max_staleness_ns", loop.config["observation_ttl_ns"])
@@ -67,7 +67,7 @@ class HostStages:
 
     def prepare(self, kind, now, start, payload, links, demands, *, prior_ns=0):
         if self.pending is not None or self.wake_at is None or self.delivered_generation is None:
-            raise ValueError("工单主机栅栏未连接或已经占用")
+            raise ValueError("工单等待机制尚未接入仿真时钟，或已有阶段等待处理")
         key, expiry = lease(self.loop, now, links, demands)
         self.serial += 1
         self.pending = {"id":self.serial, "kind":kind, "work":self.loop.work["work_id"], "payload":payload,
@@ -88,7 +88,7 @@ class HostStages:
         if p is None or now < p["due"]:
             return
         if p["work"] != self.loop.work["work_id"]:
-            raise ValueError("主机栅栏关联的工单变化")
+            raise ValueError("等待中的处理阶段与当前工单不符")
         if not p["restart"] and (self.generation() != p["version"] or (p["expiry"] is not None and now >= p["expiry"])):
             start = perf_counter_ns()
             links, demands = self.loop._snapshots(now)

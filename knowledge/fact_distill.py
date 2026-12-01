@@ -38,7 +38,7 @@ def same_decision(left, right):
 
 
 def comparison(left, right, kind, noise):
-    """对比同一已登记实验的开启组与关闭组两张工单；无明显优劣时返回具体原因。"""
+    """比较同一登记实验中采用不同工具或预算的两份工单。无法判定优劣时返回原因。"""
     a, fa = left
     b, fb = right
     if a["split"] != "train" or b["split"] != "train":
@@ -84,7 +84,7 @@ def first_candidate(bundle):
 
 
 def build_edition(objects, kind, deployment):
-    """审计清单保留原始对照详情与 W；运行时冻结资产仅保留去标识特征、U、支持数与参数语义。"""
+    """生成带适用区间和支持数的工具或预算建议。两组工单的整窗 U、噪声容差和归因明细留在准入审计记录中。"""
     require(kind in COMPARISONS, "未知首单对照类型")
     arms = COMPARISONS[kind]
     groups = defaultdict(list)

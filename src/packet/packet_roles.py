@@ -673,7 +673,7 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
         if rules is not None:
             timing["chargedComponentWallNs"] += om_advice["wallNs"]
     if experience is not None:
-        # 外部规则的整段 RC 时钟已经包含 RC 查询与调用核查。OM 提取发生在该段之前。
+        # 外部规则的 RC 耗时已经包含经验查询和采纳核验。OM 提取发生在该段之前。
         om_ns = om_experience["wallNs"]
         if rules is None:
             decision += om_ns + experience["queryWallNs"] + experience["consumerAuditWallNs"]
