@@ -84,7 +84,8 @@ python experience.py check --kit ./frozen-kit --edition "$EDITION_SHA"
 # 2. 同条件下分别运行开启臂与关闭臂，并做严格核验
 python run.py run --policy model --components ./frozen-kit/on.json --output runs/on
 python run.py run --policy model --components ./frozen-kit/off.json --output runs/off
-python run.py verify runs/on --components ./frozen-kit/on.json --strict-source --require-complete-drain
+python run.py verify runs/on --components ./frozen-kit/on.json --strict-source --require-complete-drain --report runs/on-verified.json
+python run.py verify runs/off --components ./frozen-kit/off.json --strict-source --require-complete-drain --report runs/off-verified.json
 ```
 
 - **公平对照要求**：开启臂（`on.json`）与关闭臂（`off.json`）须使用相同的场景数据、时钟设置、业务名单与随机种子。
