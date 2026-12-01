@@ -45,6 +45,18 @@ def indexed_table(columns, rows):
     return {"columns": columns, "defaults": defaults, "rows": packed}
 
 
+def detached_json(value):
+    """复制 JSON 容器，让插件在自己的观测副本上工作。异常扩展类型沿用深拷贝。"""
+    kind = type(value)
+    if kind is dict:
+        return {key: detached_json(item) for key,item in value.items()}
+    if kind is list:
+        return [detached_json(item) for item in value]
+    if kind in (str, int, float, bool, type(None)):
+        return value
+    return deepcopy(value)
+
+
 def fast_indexed_table(columns, rows):
     """按 JSON 原文比较表值。标量分类型缓存，只为每份行值编码一次。"""
     from collections import Counter
@@ -58,13 +70,18 @@ def fast_indexed_table(columns, rows):
         if kind is float and value == 0.0:
             return "-0.0" if math.copysign(1.0, value) < 0 else "0.0"
         if value not in cache:
-            cache[value] = canonical(value)
+            if kind is int:
+                cache[value] = str(value)
+            elif kind is float and math.isfinite(value):
+                cache[value] = repr(value)
+            else:
+                cache[value] = canonical(value)
         return cache[value]
 
     cells = [[encode(v) for v in row[1:]] for row in rows]
     defaults = []
-    for column in range(len(columns) - 1):
-        counts = Counter(row[column] for row in cells)
+    for column in (zip(*cells) if cells else [()] * (len(columns) - 1)):
+        counts = Counter(column)
         defaults.append(min(counts, key=lambda key: (-counts[key], key)) if counts else None)
     packed = []
     for row, encoded in zip(rows, cells):
@@ -256,7 +273,8 @@ class DecisionPolicy:
         if experience_context is not None:
             observation["experienceContext"] = deepcopy(experience_context)
         current_version = getattr(self.actor, "version", None)
-        result = self.actor.choose(deepcopy(observation))
+        isolated = detached_json(observation) if fast else deepcopy(observation)
+        result = self.actor.choose(isolated)
         if not isinstance(result, (tuple, list)) or len(result) != 2 or not isinstance(result[1], dict):
             raise ValueError("Model choose must return (tool_id, details)")
         selected, details = result

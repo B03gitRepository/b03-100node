@@ -30,6 +30,8 @@ def authenticated(run, proof_file, registry, pin):
             and verification["recordedGitCommit"] == verification["checkoutGitCommit"] == registration["source"]
             and verification["drainStatus"]["status"] == "complete", "经验采集需要原提交严格核验和完整排空")
     members = read(run / "RUN_FILES.json")["files"]
+    consumed = {"b03.jsonl","batches.jsonl","business-intervals.jsonl","CONDITIONS.json","SUMMARY.json"}
+    require(consumed.issubset(members), "原生采集所需文件必须各自列入签名清单")
     for name, item in members.items():
         p = run / name
         require(not Path(name).is_absolute() and ".." not in Path(name).parts and p.resolve().is_relative_to(run)

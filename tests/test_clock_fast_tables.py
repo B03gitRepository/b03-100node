@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from frozen_policy import canonical, fast_indexed_table, indexed_table
+from frozen_policy import canonical, detached_json, fast_indexed_table, indexed_table
 
 
 class TableEquality(unittest.TestCase):
@@ -19,3 +19,12 @@ class TableEquality(unittest.TestCase):
         for v in (float("nan"), float("inf"), -float("inf"), {"value": float("inf")}):
             with self.assertRaises(ValueError):
                 fast_indexed_table(["id", "v"], [[1, v]])
+
+    def test_adapter_cannot_mutate_retained_json_evidence(self):
+        source = {"legal": ["B", "I"], "services": [{"priority": 3, "limits": [0.0, -0.0]}]}
+        copied = detached_json(source)
+        self.assertEqual(canonical(copied), canonical(source))
+        copied["legal"].pop()
+        copied["services"][0]["limits"][0] = 9
+        self.assertEqual(source["legal"], ["B", "I"])
+        self.assertEqual(canonical(source["services"][0]["limits"]), "[0.0,-0.0]")
