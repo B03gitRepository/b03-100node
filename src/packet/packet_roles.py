@@ -17,6 +17,8 @@ import uuid
 from packet_a2a import PacketA2A, digest
 from destination_guard import choose_source_stop
 from knowledge_ports import accepts_model, accepts_rules, check_om_advice, lookup
+from knowledge import experience_flow
+import work_profile
 from b03_formulas import DEFAULT_TTL_NS as OBSERVATION_TTL_NS
 from resnet.control.observation import SERVICE_FIELDS, describe_service
 from b03_formulas import wire_bps as required_wire_bps
@@ -259,7 +261,7 @@ def _superseded(demand, ack):
             and demand["revision"] > ack["decision"]["demand_revision"])
 
 
-def _model(state, headroom, permitted):
+def _model(state, headroom, permitted, *, verified_snapshot_id=None):
     # 求解代价与分配均按线路速率（wire bps）计算；需求不明的已确认业务、旧代际
     # 以及状态未决的预配路径都继续扣除未建模余量，绝不超卖带宽。
     raw, acks = state["links"], state["confirmed"]
@@ -291,7 +293,7 @@ def _model(state, headroom, permitted):
              for lid in raw}
     nodes, links, budget = _graph(raw, headroom, fixed)
     snapshot = {"nodes": nodes, "links": links, "requests": requests, "assignments": current,
-                "observedAtSec": formula.ns_to_seconds(state["now_ns"]), "stateVersion": digest(state),
+                "observedAtSec": formula.ns_to_seconds(state["now_ns"]), "stateVersion": verified_snapshot_id or digest(state),
                 "configVersion": digest({"acks": acks, "node_versions": state["node_versions"]}),
                 "objectiveVersion": "priority-classes-then-min-changes-v1"}
     ledger = {"budget_bps": budget, "reported_wire_bps": reported,
@@ -399,8 +401,8 @@ def _configuration(protected, snapshot):
     return dict(CONFIG, protected_service_ids=sorted(protected & set(snapshot["requests"])))
 
 
-def _bound(work_id, state, config, diagnosis, snapshot, policy_hash):
-    identity = {"workOrderId": work_id, "sourceSnapshotHash": digest(state),
+def _bound(work_id, state, config, diagnosis, snapshot, policy_hash, *, verified_snapshot_id=None):
+    identity = {"workOrderId": work_id, "sourceSnapshotHash": verified_snapshot_id or digest(state),
                 "physicalStateHash": digest(snapshot), "policyHash": policy_hash,
                 "authorityHash": digest(diagnosis["authority"])}
     return {"identity": identity, "snapshot": snapshot, "config": config,
@@ -468,9 +470,9 @@ def _device_plan(bound, state, target, ledger, audit):
     return scope, release, install, {lid: value for lid, value in final.items() if value}
 
 
-def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, chooser, om_advice=None):
+def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, chooser, om_advice=None, om_experience=None, *, verified_snapshot_id=None):
     rc_start = time.perf_counter_ns()
-    b = _bound(work_id, state, config, diagnosis, model, policy_hash)
+    b = _bound(work_id, state, config, diagnosis, model, policy_hash, verified_snapshot_id=verified_snapshot_id)
     writable = diagnosis["authority"]["executableServiceIds"]
     selection = {"method": "lifecycle", "selected": None, "selectionWallNs": 0, "modelCalled": False}
     component_meta = {}
@@ -483,10 +485,16 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
     rule_context = None
     knowledge = None
     components = getattr(chooser, "components", None)
+    metered=[] if work_profile.enabled(getattr(components,"simulator",{})) else None
+    legal_at=audited_at=None
     contexts = {"om":om_advice} if om_advice is not None else {}
     lifecycle = diagnosis.get("lifecycle_release")
     source_stop = diagnosis.get("source_stop")
     run_rule = bool(writable) and not (lifecycle or source_stop)
+    experience_port = experience_flow.port_for(components)
+    if (om_experience is not None) != bool(experience_port is not None and run_rule):
+        raise ValueError("经验交接与本次工单的决策触发不符")
+    experience = None
     if lifecycle or source_stop:
         target = deepcopy(model["assignments"])
         release_ids = lifecycle["release_ids"] if lifecycle else [source_stop["service_id"]]
@@ -516,7 +524,7 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
             timing["setupWallNs"] = time.perf_counter_ns() - rc_start
         if (components and getattr(chooser, "actor", None) is not None
                 and accepts_model(components.model, chooser.identity)):
-            advice = lookup(components, "model", work_id, b["identity"]["sourceSnapshotHash"], state["now_ns"],
+            advice = work_profile.call(metered,"technical.model",lookup,components, "model", work_id, b["identity"]["sourceSnapshotHash"], state["now_ns"],
                             om_advice=om_advice)
             if advice is not None:
                 contexts["model"] = advice
@@ -530,17 +538,33 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
             decision_diagnosis.pop("knowledgeContext", None)
             if not chooser.identity.get("networkFoundationHook"):
                 decision_diagnosis.pop("networkBaseline", None)
+        inputs = {}
         if "model" in contexts:
-            action, selection = chooser.select(catalog, state, model, ledger, decision_diagnosis, config,
-                                               knowledge_context=contexts["model"]["output"])
-        else:
-            action, selection = chooser.select(catalog, state, model, ledger, decision_diagnosis, config)
+            inputs["knowledge_context"] = contexts["model"]["output"]
+        if om_experience is not None:
+            available = [a["id"] for a in catalog]
+            mapping = chooser.identity.get("symbols",available)
+            legal = [s for s in mapping if s in available]
+            stage = "reassessment" if chooser.opening_checked else "first-eligible-tool"
+            experience = work_profile.call(metered,"experience.query",experience_flow.query,experience_port,om_experience,work_id,
+                    b["identity"]["sourceSnapshotHash"],state["now_ns"],legal,stage)
+            if not getattr(experience_port,"rule_parameters",False) and experience_flow.model_accepts(components.model,chooser.identity):
+                inputs["experience_context"] = experience["result"]
+        action, selection = chooser.select(catalog,state,model,ledger,decision_diagnosis,config,**inputs)
+        if metered is not None:legal_at=time.perf_counter_ns()
+        if experience is not None:
+            work_profile.call(metered,"experience.consume",experience_flow.record_model_use,experience,selection,"experience_context" in inputs)
+            component_meta["experience_work_order"] = experience
+        if metered is not None:audited_at=time.perf_counter_ns() if experience is not None else legal_at
         if components and accepts_rules(components.rules, action["id"]):
-            advice = lookup(components, "rules", work_id, b["identity"]["sourceSnapshotHash"], state["now_ns"],
+            advice = work_profile.call(metered,"technical.rules",lookup,components, "rules", work_id, b["identity"]["sourceSnapshotHash"], state["now_ns"],
                             om_advice=om_advice)
             if advice is not None:
                 contexts["rules"] = advice
                 b["knowledgeContext"] = advice["output"]
+        if experience is not None and getattr(experience_port,"rule_parameters",False):
+            from knowledge.rule_experience import deliver
+            work_profile.call(metered, "experience.rule-deliver", deliver, experience, components.rules, action["id"], b)
         if capture:
             capture_start = time.perf_counter_ns()
             sample = begin_sample(chooser, action, catalog, b, chooser.context if rules is None else rules.context)
@@ -567,7 +591,7 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
         if not chooser.opening_checked:
             from opening import check_opening
             from tech_knowledge import check_opening_advice, opening_lookup
-            knowledge = opening_lookup(getattr(chooser, "components", None), work_id,
+            knowledge = work_profile.call(metered,"opening.lookup",opening_lookup,getattr(chooser, "components", None), work_id,
                                        b["identity"]["sourceSnapshotHash"], state, diagnosis,
                                        chooser.initial_admission, action["id"])
             old_target_hash = digest(target)
@@ -578,7 +602,7 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
                                               rule_request=patch_request,
                                               rule_output=audit.get("rulePatch", {}).get("output"))
             if knowledge is not None:
-                knowledge["procedureCheck"] = check_opening_advice(knowledge, prior, target, model, b["authority"], admission)
+                knowledge["procedureCheck"] = work_profile.call(metered,"opening.check",check_opening_advice, knowledge, prior, target, model, b["authority"], admission)
             if admission["applied"]:
                 guard = validate_proposal(model,config,b["authority"],target)
                 if not guard["valid"]:
@@ -592,6 +616,9 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
                  "proposedActions": [], "prefixRisk": [], "globallyOptimal": False}
     after_solver = time.perf_counter_ns()
     elapsed = after_solver - started - excluded if run_rule else 0
+    if experience is not None and "ruleDelivery" in experience:
+        from knowledge.rule_experience import record_consumption
+        work_profile.call(metered, "experience.rule-audit", record_consumption, experience, components.rules, audit)
     choices = {}
     rejected = []
     for sid in writable:
@@ -621,9 +648,9 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
     ledger = dict(ledger, proposed_wire_bps=projected)
     if knowledge is not None:
         from tech_knowledge import opening_outcome
-        knowledge["disposition"] = opening_outcome(knowledge, audit["openingAdmission"], choices, install_ids)
+        knowledge["disposition"] = work_profile.call(metered,"opening.outcome",opening_outcome,knowledge, audit["openingAdmission"], choices, install_ids)
         component_meta["knowledge_io"] = knowledge
-    snapshot_hash = digest(state)
+    snapshot_hash = b["identity"]["sourceSnapshotHash"]
     decision = elapsed + selection["selectionWallNs"]
     if contexts:
         component_meta["knowledge_contexts"] = contexts
@@ -645,12 +672,22 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
         decision += om_advice["wallNs"]
         if rules is not None:
             timing["chargedComponentWallNs"] += om_advice["wallNs"]
+    if experience is not None:
+        # 外部规则的整段 RC 时钟已经包含 RC 查询与消费核查。OM 提取发生在该段之前。
+        om_ns = om_experience["wallNs"]
+        if rules is None:
+            decision += om_ns + experience["queryWallNs"] + experience["consumerAuditWallNs"]
+        else:
+            decision += om_ns
+            timing["chargedComponentWallNs"] += om_ns
     if lifecycle:
         component_meta["lifecycle_wall_ns"] = decision
     if run_rule:
         chooser.opening_checked = True
         if rules is not None and not rejected:
             rules.context = rule_context
+    if metered is not None:
+        component_meta["_rawWorkProfile"]={"points":{"legalChoice":legal_at,"consumerChecked":audited_at},"calls":metered}
     return {"work_id": work_id, "snapshot_id": snapshot_hash, "policy_hash": policy_hash,
             "decisions": choices, "authorized": list(writable), "solver_wall_ns": elapsed,
             "decision_wall_ns": decision, "tool_choice": selection,
@@ -898,6 +935,12 @@ class _PacketAgents:
 
     def __init__(self, allowed, protected, headroom, chooser, network_foundation=None):
         self.chooser = chooser
+        import host_clock
+        from host_dispatch import enabled as dispatch_enabled
+        simulator = getattr(getattr(chooser, "components", None), "simulator", {})
+        self.host_ready = host_clock.enabled(simulator)
+        self.host_dispatch = dispatch_enabled(simulator)
+        self.profile = work_profile.enabled(simulator)
         self.network_facts = None
         if network_foundation is not None:
             from knowledge.agent_facts import AgentNetworkFacts
@@ -913,7 +956,9 @@ class _PacketAgents:
                                    "allowed": "all_arrived_registered" if self.allowed is None else sorted(self.allowed),
                                    "protected": sorted(self.protected),
                                    "config_evidence": "per_node_query_ttl_or_unchanged_fresh_version.v1",
-                                   "headroom": headroom, "method": chooser.identity, "config": CONFIG})
+                                   "headroom": headroom, "method": chooser.identity, "config": CONFIG,
+                                   **({"hostPlanClock": host_clock.SCHEMA} if self.host_ready else {}),
+                                   **({"dispatchClock": simulator["dispatchClock"]} if self.host_dispatch else {})})
         self.exchange = None
         self.orders = {}
 
@@ -926,6 +971,8 @@ class _PacketAgents:
         return eligible, protected & known
 
     def handle(self, request):
+        entered = time.perf_counter_ns() if self.host_ready else 0
+        role_calls=[] if self.profile else None
         kind, wid, p = request["kind"], request["work_id"], request["payload"]
         state = p["state"]
         if p.get("policy_hash") != self.policy_hash or digest(state) != request["snapshot_id"]:
@@ -934,39 +981,58 @@ class _PacketAgents:
             saved = self.orders[wid]
             if request["parent_message_id"] != saved["observe_message_id"]:
                 raise ValueError("Verification not correlated to original order")
-            return _verify_order(wid, saved, state, p["device_receipts"], p["expected"], p["operations"])
+            result = _verify_order(wid, saved, state, p["device_receipts"], p["expected"], p["operations"])
+            if self.host_dispatch:
+                result["_om_verify_compute_ns"] = time.perf_counter_ns()-entered
+            return result
         allowed, protected = self.scopes(state)
-        model, ledger = _model(state, self.headroom, allowed - protected)
+        model, ledger = _model(state, self.headroom, allowed - protected, verified_snapshot_id=request["snapshot_id"])
         config = _configuration(protected, model)
         diagnosis = _diagnose(state, model, ledger, config, allowed, protected, self.network_facts)
         diagnosis["authority_mode"] = "all_arrived_registered" if self.allowed is None else "explicit_whitelist"
         if kind == "control_request":
             received = p.get("om_advisory")
-            check_om_advice(getattr(self.chooser, "components", None), wid, request["snapshot_id"],
+            work_profile.call(role_calls,"technical.rc-check-om",check_om_advice,getattr(self.chooser, "components", None), wid, request["snapshot_id"],
                             state, diagnosis, received)
             expected = diagnosis if received is None else dict(diagnosis, knowledgeContext=received["output"])
             if expected != p["diagnosis"] or not request["parent_message_id"]:
                 raise ValueError("RC cannot reproduce OM authority on this snapshot")
             # RC 规划器与选择器直接接收 OM 发出并经复核的诊断结论及配套知识。
             result = _resource(wid, state, model, ledger, config, p["diagnosis"], self.policy_hash,
-                               self.chooser, received)
+                               self.chooser, received, p.get("om_experience"), verified_snapshot_id=request["snapshot_id"])
             if "reassessment_after_release" in p:
                 result["reassessment_after_release"] = p["reassessment_after_release"]
+            if self.host_ready:
+                returned=time.perf_counter_ns()
+                result["_rc_handler_ns"] = returned - entered
+                if self.profile:
+                    raw=result["_rawWorkProfile"]
+                    raw["calls"]=role_calls+raw["calls"]
+                    raw["points"].update(rcEnter=entered,rcReturn=returned)
             return result
         if kind != "observe":
             raise ValueError("Unknown packet role operation")
         data = {"state": state, "policy_hash": self.policy_hash, "diagnosis": diagnosis}
-        advisory = lookup(getattr(self.chooser, "components", None), "om", wid, request["snapshot_id"],
+        advisory = work_profile.call(role_calls,"technical.om",lookup,getattr(self.chooser, "components", None), "om", wid, request["snapshot_id"],
                           state["now_ns"], diagnosis=diagnosis, state=state)
         if advisory is not None:
             diagnosis = dict(diagnosis, knowledgeContext=advisory["output"])
             data.update(diagnosis=diagnosis, om_advisory=advisory)
+        port = experience_flow.port_for(getattr(self.chooser,"components",None))
+        om_experience = None
+        if port is not None and experience_flow.decision_due(diagnosis):
+            om_experience = work_profile.call(role_calls,"experience.observe",experience_flow.observe,port,wid,request["snapshot_id"],state,diagnosis)
+            data["om_experience"] = om_experience
         if "reassessment_after_release" in p:
             data["reassessment_after_release"] = p["reassessment_after_release"]
+        child_start = time.perf_counter_ns() if self.host_ready else 0
         res, receipt = self.exchange("control_request", wid, request["snapshot_id"], data,
                                      parent_message_id=request["message_id"])
+        child_end = time.perf_counter_ns() if self.host_ready else 0
+        if res.get("experience_work_order",{}).get("observation") != om_experience:
+            raise ValueError("OM 拒绝与原始已送达特征不同的 RC 回执")
         target = res.pop("target")
-        bound = _bound(wid, state, config, diagnosis, model, self.policy_hash)
+        bound = _bound(wid, state, config, diagnosis, model, self.policy_hash, verified_snapshot_id=request["snapshot_id"])
         scope, releases, installs, projected = _device_plan(bound, state, target, ledger, res["solver_audit"])
         if "rulePatch" in res["solver_audit"] and (releases != res["release_ids"] or installs != res["install_ids"]
                 or projected != res["wire_ledger"]["proposed_wire_bps"]):
@@ -998,7 +1064,17 @@ class _PacketAgents:
                             "observe_message_id": request["message_id"], "release_ids": res["release_ids"],
                             "install_ids": res["install_ids"], "decisions": {sid: res["decisions"][sid] for sid in changed},
                             "old": {sid: state["confirmed"][sid] for sid in res["release_ids"]}}
-        return dict(res, diagnosis=diagnosis, resource_a2a=receipt)
+        result = dict(res, diagnosis=diagnosis, resource_a2a=receipt)
+        if self.profile:
+            raw=result["_rawWorkProfile"]
+            raw["calls"]=role_calls+raw["calls"]
+            raw["points"].update(omEnter=entered,omDispatch=child_start,omReply=child_end)
+        if self.host_ready:
+            result["_clock_roles"] = {"omBeforeRcNs": child_start - entered,
+                                      "innerExchangeNs": child_end - child_start,
+                                      "rcHandlerNs": result.pop("_rc_handler_ns"),
+                                      "omAfterRcNs": time.perf_counter_ns() - child_end}
+        return result
 
 
 class PacketRoles:
@@ -1010,6 +1086,9 @@ class PacketRoles:
         options = _packet_options(formula.PAYLOAD_BYTES, formula.EPOCH_BYTES, control_headroom_fraction)
         self._agents = _PacketAgents(allowed_ids, protected_ids, options["control_headroom_fraction"],
                                      chooser or DecisionPolicy("I"), network_foundation)
+        self.host_ready = self._agents.host_ready
+        self.profile = self._agents.profile
+        self.host_dispatch = self._agents.host_dispatch
         self._log = log
         self._run = run_id or uuid.uuid4().hex
         self._seq = 0
@@ -1035,18 +1114,19 @@ class PacketRoles:
         """生成当前运行不可变白名单、决策方法与搜索预算的稳定规划指纹。"""
         return self._agents.policy_hash
 
-    def _exchange(self, kind, wid, state, payload, parent=None):
+    def _exchange(self, kind, wid, state, payload, parent=None, *, snapshot_digest=None):
         if self._closed:
             raise RuntimeError("PacketRoles is closed")
         if self._transport is None:
             self._transport = PacketA2A(self._agents.handle, self._urls)
             self._agents.exchange = self._transport.exchange
-        return self._transport.exchange(kind, wid, digest(state),
+        return self._transport.exchange(kind, wid, snapshot_digest or digest(state),
                                         dict(payload, state=state, policy_hash=self._agents.policy_hash),
                                         parent_message_id=parent)
 
     def plan(self, now_ns, links_snapshot, demands_snapshot, confirmed, retained_wire_bps, *,
-             reassessment_after_release=None):
+             reassessment_after_release=None, snapshot_copy_ns=0, device_finalizes=False, cache_ready_ns=None):
+        start = time.perf_counter_ns() if self.host_ready else 0
         state = _state(now_ns, links_snapshot, demands_snapshot, confirmed, retained_wire_bps)
         if links_snapshot.get("controller_pending_cleanups"):
             components = getattr(self._agents.chooser, "components", None)
@@ -1055,7 +1135,13 @@ class PacketRoles:
         self._seq += 1
         wid = f"{self._run}-W{self._seq:06d}"
         payload = {} if reassessment_after_release is None else {"reassessment_after_release": reassessment_after_release}
-        plan, om = self._exchange("observe", wid, state, payload)
+        if self.host_ready:
+            snap = digest(state)
+            wire_start = time.perf_counter_ns()
+            plan, om = self._exchange("observe", wid, state, payload, snapshot_digest=snap)
+            wire_end = time.perf_counter_ns()
+        else:
+            plan, om = self._exchange("observe", wid, state, payload)
         rc = plan.pop("resource_a2a")
         allowed, protected = self._agents.scopes(state)
         if (plan["work_id"] != wid or plan["snapshot_id"] != digest(state)
@@ -1063,6 +1149,21 @@ class PacketRoles:
                 or not set(plan["authorized"]) <= allowed - protected):
             raise ValueError("Controller rejected work-order binding or executable scope")
         self._messages[wid] = om["message_id"]
+        if self.host_ready:
+            import host_clock
+            parts = plan.pop("_clock_roles")
+            parts.update(snapshotCopyNs=snapshot_copy_ns, controllerPrepareNs=wire_start-start,
+                         outerExchangeNs=wire_end-wire_start, controllerAcceptNs=time.perf_counter_ns()-wire_end,
+                         deviceGuardNs=0, sampleCopyNs=plan.get("component_timing", {}).get("sampleCopyWallNs", 0))
+            plan["host_clock"] = {"schema": host_clock.SCHEMA, "workId": wid, "snapshotId": plan["snapshot_id"],
+                                  "parts": parts, "legacyRoleSubtotalNs": plan["decision_wall_ns"]}
+            host_clock.finish(plan, 0)
+            if self.profile:
+                if cache_ready_ns is None:
+                    raise ValueError("原生时间线需要控制器实际缓存就绪时间")
+                raw=plan.pop("_rawWorkProfile")
+                raw["points"].update(cacheReady=cache_ready_ns,copyDone=start,controllerDispatch=wire_start,controllerReply=wire_end)
+                plan["work_profile"]=work_profile.seal(wid,snap,raw["points"],raw["calls"],cache_ready_ns)
         if self._seq == 1:
             self._log({"event": "b03_runtime", "time_ns": now_ns, "implementations": _implementations(),
                        "role_schema": "b03.packet.role.v1", "policy_hash": self.planning_key(),
@@ -1075,7 +1176,7 @@ class PacketRoles:
         self._log({"event": "b03_plan_evidence_clock", "time_ns": now_ns, "work_id": wid,
                    "snapshot_id": plan["snapshot_id"], "fresh_arrival_ns": latest_input_arrival(state)})
         if (self._agents.network_facts is not None or reassessment_after_release is not None
-                or plan.get("knowledge_io") or plan.get("knowledge_contexts")
+                or plan.get("knowledge_io") or plan.get("knowledge_contexts") or plan.get("experience_work_order")
                 or plan.get("solver_audit",{}).get("rulePatch")
                 or plan["release_ids"] or plan["install_ids"] or plan["refresh_ids"]):
             self._log({"event": "b03_observation_evidence", "purpose": "plan", "time_ns": now_ns,
@@ -1084,15 +1185,29 @@ class PacketRoles:
                    "snapshot_id": plan["snapshot_id"], **plan["diagnosis"]})
         for receipt in (rc, om):
             self._log({"event": "b03_a2a", "time_ns": now_ns, **receipt})
-        self._log({"event": "b03_rc_plan", "time_ns": now_ns, **{k: v for k, v in plan.items() if k != "diagnosis"}})
+        if not (self.host_ready and device_finalizes):
+            self.record_plan(now_ns, plan)
         return plan
+
+    def record_plan(self, now_ns, plan):
+        self._log({"event": "b03_rc_plan", "time_ns": now_ns, **{k: v for k, v in plan.items() if k != "diagnosis"}})
 
     def verify(self, work_id, now_ns, links_snapshot, demands_snapshot, confirmed, *,
                device_receipts=None, expected=None, operations=None, retained_wire_bps=None):
+        verify_start = time.perf_counter_ns() if self.host_dispatch else 0
         state = _state(now_ns, links_snapshot, demands_snapshot, confirmed, retained_wire_bps)
         payload = {"device_receipts": _delivered_receipts(device_receipts, now_ns),
                    "expected": deepcopy(expected), "operations": deepcopy(operations)}
+        pre = time.perf_counter_ns() if self.host_dispatch else 0
         result, om = self._exchange("verify", work_id, state, payload, self._messages[work_id])
+        if self.host_dispatch:
+            end = time.perf_counter_ns()
+            service = result.pop("_om_verify_compute_ns")
+            if not 0 <= service <= om["wall_ns"] <= end-pre:
+                raise ValueError("OM 终签角色处理与同步往返时钟不符")
+            result["hostVerifyClock"] = {"evidenceAtNs":now_ns, "durationNs":end-verify_start,
+                                         "omComputeNs":service,"callerPrepareNs":pre-verify_start,
+                                         "protocolNs":end-pre-service}
         self._log({"event": "b03_observation_evidence", "purpose": "verify", "time_ns": now_ns,
                    "work_id": work_id, "snapshot_id": result["snapshot_id"], "state": state,
                    "device_receipts": payload["device_receipts"], "operations": payload["operations"]})

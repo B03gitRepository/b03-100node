@@ -362,11 +362,29 @@ def verify(run, *, strict_source=False, components=None, checkpoint=None, tokeni
     from knowledge.replay import verify_work_order_queries
     knowledge_queries = verify_work_order_queries(cond, acts)
     if mode == "workorder":
+        from host_clock import verify_plans
+        ready = verify_plans(cond, acts)
+        if ready is not None:
+            verification["hostReadyClock"] = ready
+        import work_profile
+        profile=work_profile.verify(cond,acts)
+        if profile is not None:
+            verification["workProfile"]=profile
+        from host_dispatch import verify_stages
+        stages = verify_stages(cond, acts)
+        if stages is not None:
+            if summary.get("drainStatus",{}).get("status")=="complete" and stages["pending"]:
+                raise ValueError("工单声称已排空，但有主机下发或签收仍在进行")
+            verification["hostDispatchClock"] = stages
         from knowledge.agent_facts import verify_agent_facts
         catalog = load(run / "network-foundation.json") if "networkFoundation" in cond else None
         checked = verify_agent_facts(catalog, acts, cond["rcPolicy"], (cond.get("components") or {}).get("model"), cond.get("authority"))
         if catalog is not None:
             verification["agentNetworkFoundation"] = checked
+        from knowledge.experience_replay import verify as verify_experience
+        experiences = verify_experience(cond,acts)
+        if experiences is not None:
+            verification["experienceWorkOrders"] = experiences
     return {"verification":verification,"lifecycle":lifecycle, **({"knowledgeQueries": knowledge_queries, "competitionMetrics": summary["competitionMetrics"]} if "competitionMetrics" in summary else {}),"scene":cond["scene"],"nodes":len(topo["nodes"]),"links":len(topo["links"]),"run":run.name,"mode":mode,"summarySha256":sha(run/"SUMMARY.json"),"business":summary["business"],
             "packets":packet,"authorizedConditions":cond["authority"],"code":cond.get("implementationSha256"),"seed":summary["seed"],"clock":clocks,"engine":summary.get("b03LoopStatus"),
             "afterQA":summary["releaseVerifiedAfterRun"],"nativeInputCondition":{key:cond[key] for key in ["originalConfigSha256","sourceHashes","simulation",defs_key]},

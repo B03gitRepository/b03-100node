@@ -125,7 +125,7 @@ def opening_lookup(components, work, snapshot_id, state, diagnosis, mode, select
         return None
     if components is None:
         from component_config import load_components
-        components = load_components().activate("knowledge")
+        components = load_components(policy="knowledge")
     question = _question(work, snapshot_id, state, diagnosis, mode, selected, pending)
     component = _identity(components.identity)
     result, source_hash = _lookup(components, question["id"], None)

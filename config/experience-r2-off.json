@@ -1,0 +1,8 @@
+{
+  "extends": "experience-r2-on.json",
+  "knowledge": {
+    "experienceBinding": {
+      "enabled": false
+    }
+  }
+}

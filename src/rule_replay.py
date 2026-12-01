@@ -23,8 +23,9 @@ def replay_diagnosis(conditions, state):
     grant = conditions["authority"]
     allowed = None if grant["discovery"] == "all_delivered_registered" else grant["allowedServiceIds"]
     waterline = conditions["simulation"]["control"]["control_headroom_fraction"]
-    agents = roles._PacketAgents(allowed, grant["protectedServiceIds"], waterline,
-                                 SimpleNamespace(identity=conditions["rcPolicy"]))
+    simulator = (conditions.get("components") or {}).get("simulator", {})
+    replay_policy = SimpleNamespace(identity=conditions["rcPolicy"], components=SimpleNamespace(simulator=simulator))
+    agents = roles._PacketAgents(allowed, grant["protectedServiceIds"], waterline, replay_policy)
     allowed, protected = agents.scopes(state)
     snapshot, ledger = roles._model(state, waterline, allowed - protected)
     config = roles._configuration(protected, snapshot)

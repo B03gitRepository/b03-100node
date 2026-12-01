@@ -1,0 +1,6 @@
+{
+  "extends": "experience-r2-on.json",
+  "simulator": {
+    "workTrace": "b03.packet.work-profile.v1"
+  }
+}

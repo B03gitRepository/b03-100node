@@ -383,34 +383,36 @@ def active_registration(components, policy):
     return result
 
 
-def provider_records(root, components, policy, distributions, requested):
-    providers = {}
-    for kind in active_kinds(policy, components._value):
-        reg = getattr(components, kind)
-        config = reg.get("provenance", {})
-        requested.extend(config.get("distributions", ()))
-        info = {"assets": {k: tree(v) for k, v in config.get("assets", {}).items()}}
-        local = config.get("localModules", [])
-        info["localModules"] = {m: local_module(m) for m in local}
-        distributions.local_roots.update(local)
-        if reg["entrypoint"] != "builtin":
-            module = reg["entrypoint"].split(":")[0]
-            origin = module_file(module)
-            top = module.split(".")[0]
-            info["entrySha256"] = sha256(origin)
-            if not config.get("distribution") and any(origin.is_relative_to(root / name) for name in CHECKOUT_PACKAGES):
-                info["source"] = {"checkout": origin.relative_to(root).as_posix()}
+def provider_record(root, reg, distributions, requested):
+    """捕获一个提供方的入口、声明的依赖及资产。"""
+    config = reg.get("provenance", {})
+    requested.extend(config.get("distributions", ()))
+    info = {"assets": {k: tree(v) for k, v in config.get("assets", {}).items()}}
+    local = config.get("localModules", [])
+    info["localModules"] = {m: local_module(m) for m in local}
+    distributions.local_roots.update(local)
+    if reg["entrypoint"] != "builtin":
+        module = reg["entrypoint"].split(":")[0]
+        origin = module_file(module)
+        top = module.split(".")[0]
+        info["entrySha256"] = sha256(origin)
+        if not config.get("distribution") and any(origin.is_relative_to(root / name) for name in CHECKOUT_PACKAGES):
+            info["source"] = {"checkout": origin.relative_to(root).as_posix()}
+        else:
+            owner = distributions.owner(module, origin, config.get("distribution"))
+            if owner:
+                info["source"] = {"distribution": canonical_name(owner)}
+                requested.append(owner)
             else:
-                owner = distributions.owner(module, origin, config.get("distribution"))
-                if owner:
-                    info["source"] = {"distribution": canonical_name(owner)}
-                    requested.append(owner)
-                else:
-                    if top not in local:
-                        raise ValueError(f"Local provider {module} needs provenance.localModules including {top} and its other local imports, or an installed wheel")
-                    info["source"] = {"localModule": top}
-        providers[kind] = info
-    return providers
+                if top not in local:
+                    raise ValueError(f"Local provider {module} needs provenance.localModules including {top} and its other local imports, or an installed wheel")
+                info["source"] = {"localModule": top}
+    return info
+
+
+def provider_records(root, components, policy, distributions, requested):
+    return {kind: provider_record(root, getattr(components, kind), distributions, requested)
+            for kind in active_kinds(policy, components._value)}
 
 
 def checkout_python_files(root):
@@ -516,6 +518,28 @@ def capture_provenance(root, components, *, checkpoint=None, tokenizer=None, pol
         "knowledge": {"id": components.knowledge["id"], "version": components.knowledge["version"],
                       "sha256": hashlib.sha256(knowledge).hexdigest(), "text": knowledge.decode("utf-8")},
     }
+    rule_record = providers.get("rules")
+    if rule_record is not None:
+        rule_config = components.rules.get("provenance", {})
+        roots = list(rule_config.get("distributions", []))
+        owner = rule_record.get("source", {}).get("distribution")
+        if owner:
+            roots.append(owner)
+        if roots:
+            # 全系统还可能使用模型或仿真依赖；只将规则自己的依赖范围绑定至训练经验。
+            scoped = Distributions()
+            scoped.local_roots.update(rule_config.get("localModules", []))
+            scoped._hashes = packages._hashes.copy()
+            scoped_records = scoped.collect(roots)
+            evidence["ruleDistributionClosure"] = {key:sorted(rec.get("editableModules", {}))
+                                                   for key,rec in scoped_records.items()}
+    experience = getattr(components,"experience",None)
+    if experience is not None and "knowledge" in evidence["activeComponents"]:
+        evidence["experience"] = {"sha256":experience.raw_sha256,"text":experience.raw.decode("utf-8")}
+        from knowledge.experience_rule_source import BINDING_V2, archived_rule_source
+        if rule_record is not None and experience.binding_schema == BINDING_V2:
+            if archived_rule_source(components.identity, evidence) != experience.semantics:
+                raise ValueError("经验加载后规则实现或声明的依赖已改变")
     evidence["fingerprint"] = digest(evidence)
     return evidence
 

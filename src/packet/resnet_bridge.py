@@ -126,6 +126,20 @@ def bind_work_loop(sim, roles, emit, *, defer_unreachable_cleanup=True):
     if not callable(emit) or not callable(getattr(roles, "plan", None)) or not callable(getattr(roles, "verify", None)):
         raise TypeError("expected an event sink and plan/verify roles")
     loop = WorkLoop(ControlPort(control), roles, emit, defer_unreachable_cleanup=defer_unreachable_cleanup)
+    if loop.host_stages is not None:
+        # 此端口只传递已接收缓存是否更新，以及控制器在线时的原生唤醒。
+        sim._host_delivery_generation = 0
+        loop.host_stages.delivered_generation = lambda: sim._host_delivery_generation
+
+        def wake_at(when, serial):
+            def complete():
+                stage = loop.host_stages.pending
+                if (stage is not None and stage["id"] == serial and loop.work is not None
+                        and sim.state.node_online[control.controller_id]):
+                    loop.now_ns = sim.now
+                    loop._advance_work(sim.now)
+            sim.schedule(when, complete)
+        loop.host_stages.wake_at = wake_at
     attach_device_readers(sim)
     control.loop = loop
     return loop
@@ -176,6 +190,10 @@ class MeasurementMixin:
 
     def log(self, name, row):
         super().log(name, row)
+        if name == "controller" and hasattr(self, "_host_delivery_generation"):
+            event = row["event"]
+            if event == "ack_received" or (event in {"observation","service_observation"} and row["result"]["accepted"]):
+                self._host_delivery_generation += 1
         if self.meter is not None and name in {"batches", "executions", "source-state", "service-local", "routes"}:
             if self.start_ns <= self.now < self.end_ns and self._meter_at != self.now:
                 self._meter_at = self.now

@@ -1,0 +1,6 @@
+{
+  "extends": "clock-base.json",
+  "simulator": {
+    "workTrace": "b03.packet.work-profile.v1"
+  }
+}

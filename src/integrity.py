@@ -22,6 +22,8 @@ def source_identity():
                    if p.relative_to(knowledge).parts[0] not in {"scenarios", "cases"}]
     paths = [ROOT / "run.py", *(ROOT / "config").glob("*.json"),
              *shared_json, *checkout_python_files(ROOT)]
+    if (ROOT / "experience.py").is_file():
+        paths.append(ROOT / "experience.py")
     if (ROOT / "episode.py").is_file():
         paths.append(ROOT / "episode.py")
     if (ROOT / "train.py").is_file():

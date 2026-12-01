@@ -93,7 +93,7 @@ def tokens(value, name):
 
 
 class ComponentSet:
-    def __init__(self, path):
+    def __init__(self, path, *, policy=None):
         self.input_paths = set()
         value = read_manifest(path, inputs=self.input_paths)
         if value.get("schema") != SCHEMA:
@@ -137,15 +137,30 @@ class ComponentSet:
             raise ValueError("The model maps a symbol outside the action catalog")
         if self.model["mode"] not in ("frozen", "online-ppo"):
             raise ValueError("Unsupported model mode")
+        self.experience = None
         self.knowledge_path = Path(self.knowledge["source"])
         self._value = value
         self._identity = None
         self._active = PROVIDERS
+        if policy is None:
+            self._load_experience()
+        else:
+            self.activate(policy)
+
+    def _load_experience(self):
+        if self.experience is None and "experienceBinding" in self.knowledge:
+            from knowledge.experience_binding import ExperiencePort
+            self.experience = ExperiencePort(self)
 
     def activate(self, policy):
         """仅对本次运行实际会触发的组件校验其入口模块是否已安装。"""
         from provenance import active_kinds
         active = active_kinds(policy, self._value)
+        if "rules" in active:
+            self._load_experience()
+            if self.experience is not None and self.experience.enabled:
+                from knowledge.experience_binding import require_replayable_catalog
+                require_replayable_catalog(self.rules)
         if self._active != active:
             self._active = active
             self._identity = None
@@ -190,5 +205,5 @@ class ComponentSet:
         return factory
 
 
-def load_components(path=None):
-    return ComponentSet(Path(path) if path else DEFAULT)
+def load_components(path=None, *, policy=None):
+    return ComponentSet(Path(path) if path else DEFAULT, policy=policy)

@@ -1,0 +1,50 @@
+{
+  "extends": "components.json",
+  "simulator": {
+    "planClock": "b03.packet.host-ready.v1",
+    "dispatchClock": "b03.packet.host-dispatch.v1"
+  },
+  "model": {
+    "id": "b03.experience-selector",
+    "version": "2.0.0",
+    "entrypoint": "experience_selector:build_model",
+    "symbols": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K",
+      "L"
+    ],
+    "options": {
+      "acceptKnowledge": true,
+      "losslessFastTables": true,
+      "experienceContract": "b03.knowledge.experience.consumer.v1",
+      "fallbackSymbols": [
+        "B",
+        "I"
+      ]
+    }
+  },
+  "knowledge": {
+    "provenance": {
+      "assets": {
+        "experience": "../knowledge/experience-r2.json"
+      }
+    },
+    "experienceBinding": {
+      "schema": "b03.knowledge.experience.binding.v1",
+      "asset": "experience",
+      "sha256": "5b044c0daf2a7f6ece6f48d276298f4ae0c4f61248368ed386f2ccfd1285182b",
+      "enabled": true,
+      "maxDistancePermille": 0,
+      "minConfidencePermille": 1000
+    }
+  }
+}

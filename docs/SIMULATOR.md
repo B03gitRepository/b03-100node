@@ -101,3 +101,7 @@ python run.py verify runs/official --require-complete-drain --report runs/offici
 当多条业务同时需要重新确认原配置时，控制器分别向各业务当前代次的整条路径发送只读查询。同一业务的所有回包须在有效期内，符合最近已送达的设备版本和需求。证据齐全会触发下一次 OM/RC 授权。查询结果本身不能停源、归还带宽或签收工单。已发出的其他业务查询可在各自期限内继续，缺失端口有新鲜可达证据或重试时间到达后可以再查。配置写入、联合部署终验和整单 OM 签收仍走原分组通道。
 
 新回执的 `verification.independentConfigurationRefresh` 记录已发起、匹配、未确认和待回包的业务查询次数。`drainStatus.unresolvedConfigurationRefreshes` 给出尚无结论的业务、代次、工单和缺失节点。`pendingReleaseIds` 单列待释放义务，`awaitingOmReleaseIds` 单列已取得设备读回、尚待 OM 签收的业务。
+
+## 官方 HTTP 状态查询
+
+通过环境变量 `B03_OPEN_BASE_URL` 和 `B03_OPEN_TOKEN` 指定已获授权的实例。运行 `python run.py official-status --wait-seconds 5` 查询就绪情况。业务路径用 `--service ID --expected-path PATH_ID` 核验，调整期间继续查询，收到成功且路径相符后确认。启用等待时，读取超时或连接中断可在剩余时间内重传，同一条查询的重传沿用 `X-Retry-Of`。收到初始化、路径调整或限流状态后的下次查询按正常调用计数。

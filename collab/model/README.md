@@ -157,3 +157,5 @@ python run.py verify runs/model-dev --strict-source --components config/collab-s
 ```
 
 注：示例配置 `config/collab-selector.json` 对应冻结策略（[standalone_selector.py](../../src/standalone_selector.py)），仅返回工具与版本号，其采样轨迹不含 PPO 所需的行为概率字段；需要带概率分布的在线采样轨迹时，请切换为 `mode: "online-ppo"` 的配置（如 `config/packet-ppo.json` 或自研在线采样组件）。
+
+[冻结适配器收到经验后的工具选择与复验](../../docs/EXPERIENCE.md)

@@ -163,3 +163,5 @@ python run.py knowledge --components config/collab-rules-knowledge.json --topic 
 python run.py run --policy X --components config/collab-rules-knowledge.json --output runs/ranked
 python run.py verify runs/ranked --components config/collab-rules-knowledge.json --strict-source
 ```
+
+[核验归档的采集、冻结及复验](../../docs/EXPERIENCE.md)

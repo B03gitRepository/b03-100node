@@ -148,3 +148,5 @@ python run.py verify runs/rule-x --components config/collab-rules-knowledge.json
 ```
 
 在同一授权工单上，可分别使用 `config/collab-rules.json`（默认排序）、`config/collab-rules-knowledge.json`（时延优先）与 `config/collab-ranked-hops.json`（跳数优先）对照效果；回执 `solver_audit.rulePatch` 记录原请求、实际补丁、审计字段及实测耗时。
+
+[普通与预算规则的版本选择及仓外自测](../../docs/EXPERIENCE.md)

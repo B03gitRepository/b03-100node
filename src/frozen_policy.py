@@ -45,8 +45,42 @@ def indexed_table(columns, rows):
     return {"columns": columns, "defaults": defaults, "rows": packed}
 
 
-def policy_observation(state, snapshot, ledger, diagnosis, config, actions):
+def fast_indexed_table(columns, rows):
+    """按 JSON 原文比较表值。标量分类型缓存，只为每份行值编码一次。"""
+    from collections import Counter
+    scalar_caches = {kind: {} for kind in (str, bool, int, float, type(None))}
+
+    def encode(value):
+        kind = type(value)
+        cache = scalar_caches.get(kind)
+        if cache is None:
+            return canonical(value)
+        if kind is float and value == 0.0:
+            return "-0.0" if math.copysign(1.0, value) < 0 else "0.0"
+        if value not in cache:
+            cache[value] = canonical(value)
+        return cache[value]
+
+    cells = [[encode(v) for v in row[1:]] for row in rows]
+    defaults = []
+    for column in range(len(columns) - 1):
+        counts = Counter(row[column] for row in cells)
+        defaults.append(min(counts, key=lambda key: (-counts[key], key)) if counts else None)
+    packed = []
+    for row, encoded in zip(rows, cells):
+        mask, values = 0, []
+        for j, key in enumerate(encoded):
+            if key != defaults[j]:
+                mask |= 1 << j
+                values.append(row[j + 1])
+        packed.append([row[0], mask, *values])
+    return {"columns": columns, "defaults": [json.loads(key) if key is not None else None for key in defaults],
+            "rows": packed}
+
+
+def policy_observation(state, snapshot, ledger, diagnosis, config, actions, *, fast_tables=False):
     """将 OM/RC 快照投影为模型输入观测；逐端点的原始采样时钟保留在工单证据中。"""
+    table = fast_indexed_table if fast_tables else indexed_table
     nodes = {name: i for i, name in enumerate(sorted(snapshot["nodes"]))}
     links = {name: i for i, name in enumerate(sorted(snapshot["links"]))}
     services = {name: i for i, name in enumerate(sorted(diagnosis["services"]))}
@@ -84,12 +118,12 @@ def policy_observation(state, snapshot, ledger, diagnosis, config, actions):
                                  "budget": action["budget"], "stage": action["stage"]}
     return {"schema": SCHEMA, "timeNs": state["now_ns"], "legalActions": list(catalog),
             "actionCatalog": catalog, "authorizedServiceSets": scopes,
-            "nodes": indexed_table(["id","online"], [[i,snapshot["nodes"][name]["_online"]] for name,i in nodes.items()]),
-            "links": indexed_table(["id","src","dst","observedStatus","usable","availableWireBps","delayMs","jitterMs",
+            "nodes": table(["id","online"], [[i,snapshot["nodes"][name]["_online"]] for name,i in nodes.items()]),
+            "links": table(["id","src","dst","observedStatus","usable","availableWireBps","delayMs","jitterMs",
                                     "ber","loss","observedCapacityBps","heldWireBps"], link_rows),
-            "services": indexed_table(["id","src","dst","type","category","priority","payloadBps","maxDelayS","maxJitterS",
+            "services": table(["id","src","dst","type","category","priority","payloadBps","maxDelayS","maxJitterS",
                                        "maxBer","maxLoss","fresh","active","revision","diagnosis","writable","protected"],svc_rows),
-            "configs": indexed_table(["service","links","payloadBps","wireBps","epoch","verified"],route_rows),
+            "configs": table(["service","links","payloadBps","wireBps","epoch","verified"],route_rows),
             "budgets": {k:config[k] for k in ("path_limit","path_expansion_budget","search_budget","search_service_limit")}}
 
 
@@ -202,7 +236,7 @@ class DecisionPolicy:
                 self.actor, identity = load_model(components, checkpoint, tokenizer, device, FrozenActor)
         self.identity = dict(identity, initialAdmission=initial_admission)
 
-    def _model_choice(self, by_id, state, snapshot, ledger, diagnosis, config, knowledge_context=None):
+    def _model_choice(self, by_id, state, snapshot, ledger, diagnosis, config, knowledge_context=None, experience_context=None):
         symbols = self.identity.get("symbols")
         if symbols is None:
             symbols = self.actor.symbols
@@ -211,12 +245,16 @@ class DecisionPolicy:
         legal = [by_id[s] for s in symbols if s in by_id]
         if not legal:
             raise ValueError("The model has no legal tool under the current authorization")
-        observation = policy_observation(state, snapshot, ledger, diagnosis, config, legal)
+        fast = self.components is not None and self.components.model.get("options", {}).get("losslessFastTables") is True
+        observation = (policy_observation(state, snapshot, ledger, diagnosis, config, legal, fast_tables=True) if fast
+                       else policy_observation(state, snapshot, ledger, diagnosis, config, legal))
         if "networkBaseline" in diagnosis and self.identity.get("networkFoundationHook"):
             from knowledge.agent_facts import model_network_reference
             observation["networkReference"] = model_network_reference(diagnosis["networkBaseline"], state, diagnosis)
         if knowledge_context is not None:
             observation["knowledgeContext"] = deepcopy(knowledge_context)
+        if experience_context is not None:
+            observation["experienceContext"] = deepcopy(experience_context)
         current_version = getattr(self.actor, "version", None)
         result = self.actor.choose(deepcopy(observation))
         if not isinstance(result, (tuple, list)) or len(result) != 2 or not isinstance(result[1], dict):
@@ -254,7 +292,7 @@ class DecisionPolicy:
             self._last_frozen_version = version
         return selected, receipt
 
-    def select(self, actions, state, snapshot, ledger, diagnosis, config, *, knowledge_context=None):
+    def select(self, actions, state, snapshot, ledger, diagnosis, config, *, knowledge_context=None, experience_context=None):
         at = time.perf_counter_ns()
         by_id = {}
         for action in actions:
@@ -263,7 +301,7 @@ class DecisionPolicy:
                 raise ValueError("Enumerated actions require distinct tool IDs")
             by_id[symbol] = action
         if self.actor is not None:
-            choice, receipt = self._model_choice(by_id, state, snapshot, ledger, diagnosis, config, knowledge_context)
+            choice, receipt = self._model_choice(by_id, state, snapshot, ledger, diagnosis, config, knowledge_context, experience_context)
         else:
             if self.name == "combined":
                 affected = sum(d["authorized"] for d in diagnosis["services"].values())

@@ -131,7 +131,13 @@ def verify(conditions, events, entries, identity):
             raise ValueError("Missing or unexpected rule patch receipt")
         if patch:
             from rule_component import verify_patch_receipt
-            verify_patch_receipt(conditions, registered, plan, diagnosis, states[work], patch, records.get("rules",{}).get("output"))
+            expected=records.get("rules",{}).get("output")
+            experience=plan.get("experience_work_order",{})
+            if "ruleDelivery" in experience:
+                from knowledge.rule_experience import combined_context,projection
+                extra=projection(experience["result"],registered,choice["selected"])
+                expected=combined_context(expected,extra)
+            verify_patch_receipt(conditions, registered, plan, diagnosis, states[work], patch, expected)
     return proof
 
 

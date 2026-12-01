@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+from time import perf_counter_ns
 import b03_formulas as formula
 from inspect import Parameter, signature
 
@@ -21,10 +22,17 @@ from packet_device_readback import (
 
 class WorkLoop(ControlLoop):
     decision_compute_mode = "measured_rc_selection_and_solver_before_dispatch"
+    host_stages = None
+    host_ready = False
 
     def __init__(self, control, roles, emit, *, defer_unreachable_cleanup=True):
         super().__init__(control.link_reports, control.service_reports, self._send, self._log, control.options)
         self.roles, self.emit = roles, emit
+        self.host_ready = getattr(roles, "host_ready", False) is True
+        from host_dispatch import HostStages
+        self.host_stages = HostStages(self) if getattr(roles, "host_dispatch", False) is True else None
+        if self.host_ready:
+            self.decision_compute_mode = "b03.packet.host-ready.v1"
         self.transport, self.native_log = control.send_command, control.log_control
         self.work = None
         self.readout = None
@@ -52,6 +60,8 @@ class WorkLoop(ControlLoop):
         self.now_ns = 0
 
     def _event(self, event, now, **fields):
+        if getattr(self, "host_stages", None) is not None and event not in ("host_stage_wait","host_stage_end"):
+            self.host_stages.local_generation += 1
         self.emit({"event": event, "time_ns": now, "work_id": self.work["work_id"] if self.work else None, **fields})
 
     def _log(self, row):
@@ -241,7 +251,7 @@ class WorkLoop(ControlLoop):
             result[sid] = tuple(states)
         return result
 
-    def _gate(self, links, demands, now):
+    def _planning_inputs(self, links, demands, now):
         # 在每个原生控制节拍上仅比较决策语义：探针序号、周期采样时钟及单次队列瞬时值
         # 均不触发重新规划；只有观测缓存跨越持续拥堵滞回阈值时才改变 queue_pressure。
         # （避免高频瞬时抖动导致无效开单。）
@@ -267,6 +277,10 @@ class WorkLoop(ControlLoop):
             "policy": (self.config["control_headroom_fraction"], self.config["qos_profile"],
                        self.roles.planning_key() if callable(getattr(self.roles, "planning_key", None)) else None),
         }
+        return current
+
+    def _gate(self, links, demands, now):
+        current = self._planning_inputs(links, demands, now)
         previous = self.last_inputs
         changes = ["initial"] if previous is None else [k for k, value in current.items() if previous[k] != value]
         if self.force_review:
@@ -328,7 +342,8 @@ class WorkLoop(ControlLoop):
             "retained_wire_bps": self.budgets(), "known_node_versions": dict(self.versions),
             "configuration_refreshes": self.refresh_completed, "unsuccessful_configuration_refreshes": self.refresh_failures,
             "configuration_refresh_blocked_ids": sorted(self.refresh_blocks),
-            "solver_clock": "RC selection and solver wall ns charged before eligibility at the next native control tick",
+            "solver_clock": (self.decision_compute_mode if self.host_ready else
+                             "RC selection and solver wall ns charged before eligibility at the next native control tick"),
         }
 
     def _defer_expired_cleanup(self, now):
@@ -428,26 +443,39 @@ class WorkLoop(ControlLoop):
             self.last_decision_ns = now
             followup = ({} if self.reassessment_after_release is None else
                         {"reassessment_after_release": self.reassessment_after_release})
-            plan = self.roles.plan(now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed),
-                                   self.budgets(), **followup)
+            if self.host_ready:
+                copy_start = perf_counter_ns()
+                args = (deepcopy(links), deepcopy(demands), deepcopy(self.confirmed), self.budgets())
+                if getattr(self.roles,"profile",False) is True:
+                    followup["cache_ready_ns"]=copy_start
+                plan = self.roles.plan(now, *args, **followup, snapshot_copy_ns=perf_counter_ns()-copy_start,
+                                       device_finalizes=True)
+            else:
+                plan = self.roles.plan(now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed),
+                                       self.budgets(), **followup)
             self.reassessment_after_release = None
             if plan is None:
                 return
+            guard_start = perf_counter_ns() if self.host_ready else 0
             if plan.get("refresh_ids"):
                 self._open_refresh(now, plan, links, demands)
                 if self.work is not None:
+                    self._record_ready(now, plan, guard_start)
                     self._advance_work(now)
                     return
                 # 此前读回未确认的业务继续保留原预留；但其他独立业务仍可在新核权范围内正常执行。
                 # （隔离单业务读回异常，不连坐整网。）
                 if not (plan.get("release_ids") or plan.get("install_ids")):
+                    self._record_ready(now, plan, guard_start)
                     return
             try:
                 self.work = self._order(plan, links, demands, now)
             except (ValueError, KeyError, TypeError) as exc:
+                self._record_ready(now, plan, guard_start)
                 self._event("work_rejected", now, work_id=plan.get("work_id"), reason=str(exc))
                 self._schedule_retry(now)
                 return
+            self._record_ready(now, plan, guard_start)
             self.review_busy_until_ns = self.work["solver_ready_at_ns"]
             if not self.work["queue"]:
                 self.retry_delay_ns = self.config["query_interval_ns"]
@@ -460,6 +488,17 @@ class WorkLoop(ControlLoop):
                          "solver_wall_ns", "decision_wall_ns", "solver_ready_at_ns")}, budgets_before=self.budgets(),
                         decisions=self.work["decisions"])
             self._advance_work(now)
+
+    def _record_ready(self, now, plan, guard_start):
+        if not self.host_ready:
+            return
+        import host_clock
+        host_clock.finish(plan, perf_counter_ns() - guard_start)
+        wall = plan["decision_wall_ns"]
+        self.review_busy_until_ns = now + wall
+        if self.work is not None:
+            self.work.update(decision_wall_ns=wall, solver_ready_at_ns=now+wall)
+        self.roles.record_plan(now, plan)
 
     def _refresh_key(self, sid, links, demands):
         entry = self.confirmed[sid]
@@ -515,6 +554,9 @@ class WorkLoop(ControlLoop):
 
     def _advance_work(self, now):
         work = self.work
+        if self.host_stages is not None and self.host_stages.pending is not None:
+            self.host_stages.resume(now)
+            return
         if now < work["solver_ready_at_ns"]:
             return
         if "refresh_ids" in work:
@@ -525,72 +567,107 @@ class WorkLoop(ControlLoop):
             return
         while work["queue"]:
             phase, sid = work["queue"].pop(0)
+            start = perf_counter_ns() if self.host_stages is not None else 0
             choice = work["decisions"][sid]
             links, demands = self._snapshots(now)
-            try:
-                if self.deferred_cleanups:
-                    if sid in links.get("controller_deferred_writes", ()):
-                        raise ValueError("unresolved_cleanup_write_scope")
-                if phase == "release":
-                    row = demands["services"].get(sid)
-                    if (not row or not row["fresh"] or row["received_at_ns"] > now
-                            or row["revision"] != choice["demand_revision"]):
-                        raise ValueError("release_authority_changed")
-                    if work["lifecycle_release"] and row["active"] and row["registered"]:
-                        raise ValueError("lifecycle_demand_reactivated")
-                    checker = getattr(self.roles, "release_authority", None)
-                    if work.get("source_stop") and not callable(checker):
-                        raise ValueError("source_stop_requires_dispatch_evidence")
-                    if callable(checker):
-                        authority = checker(now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed),
-                                            self.budgets(), sid)
-                        if work.get("source_stop"):
-                            expected = work["source_stop"]
-                            current = authority.get("source_stop") or {}
-                            keys = ("service_id", "epoch", "source_node_id", "destination_node_id")
-                            if any(expected[k] != current.get(k) for k in keys):
-                                raise ValueError("source_stop_evidence_changed")
-                        if authority.get("authorized") is not True:
-                            if authority.get("requires_refresh"):
-                                if self.refresh_blocks.get(sid) != self._refresh_key(sid, links, demands):
-                                    work["queue"].insert(0, (phase, sid))
-                                    self._event("release_awaiting_config_refresh", now, service_id=sid,
-                                                authority=authority["status"], retained_wire_bps=self.budgets())
-                                    self._query_confirmed(now, [sid], inside_order=True)
-                                    return
-                                work["refresh_needed"] = True
-                            raise ValueError("release_no_longer_authorized:" + authority["status"])
-                        self._event("release_authority_checked", now, service_id=sid,
-                                    status=authority["status"], demand_revision=row["revision"],
-                                    authority_snapshot_id=authority.get("snapshot_id"),
-                                    **({"source_stop": authority["source_stop"]} if work.get("source_stop") else {}))
-                    if choice["accepted"]:
-                        self._install_guard(choice, links, demands, now)
-                else:
-                    if sid in self.confirmed or any("release" not in work["completed"].get(dep, ())
-                                                   for dep in work["dependencies"][sid]):
-                        raise ValueError("release_dependency_unconfirmed")
-                    self._install_guard(choice, links, demands, now)
-                    loads = Counter(self.budgets())
-                    self._add(loads, choice)
-                    self._capacity_guard(loads, choice["link_path"], links)
-            except ValueError as exc:
-                work["failures"].setdefault(sid, str(exc))
-                self._event("work_step_skipped", now, phase=phase, service_id=sid, reason=str(exc))
-                continue
-            self.native_plan_id = f'{work["work_id"]}/P{self.plan_count + 1:04d}'
-            work["native_plan_ids"].append(self.native_plan_id)
-            self._event("work_step", now, phase=phase, service_id=sid, plan_id=self.native_plan_id,
-                        demand_revision=choice["demand_revision"], retained_wire_bps=self.budgets(),
-                        decision=self.confirmed[sid]["decision"] if phase == "release" else choice)
-            if phase == "release":
-                self._stop(now, sid, choice["reason"])
-            else:
-                self._begin(now, choice)
-            return
+            spec = self._inspect_dispatch(now, work, phase, sid, choice, links, demands)
+            spec.update(phase=phase, sid=sid)
+            if self.host_stages is not None:
+                self.host_stages.prepare("step", now, start, spec, links, demands)
+                return
+            if self._finish_step(now, work, spec):
+                return
         self._finish_work(now)
 
+    def _inspect_dispatch(self, now, work, phase, sid, choice, links, demands):
+        checked = None
+        refresh_needed = False
+        try:
+            if self.deferred_cleanups:
+                if sid in links.get("controller_deferred_writes", ()):
+                    raise ValueError("unresolved_cleanup_write_scope")
+            if phase == "release":
+                row = demands["services"].get(sid)
+                if (not row or not row["fresh"] or row["received_at_ns"] > now
+                        or row["revision"] != choice["demand_revision"]):
+                    raise ValueError("release_authority_changed")
+                if work["lifecycle_release"] and row["active"] and row["registered"]:
+                    raise ValueError("lifecycle_demand_reactivated")
+                checker = getattr(self.roles, "release_authority", None)
+                if work.get("source_stop") and not callable(checker):
+                    raise ValueError("source_stop_requires_dispatch_evidence")
+                if callable(checker):
+                    authority = checker(now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed),
+                                        self.budgets(), sid)
+                    if work.get("source_stop"):
+                        expected = work["source_stop"]
+                        current = authority.get("source_stop") or {}
+                        keys = ("service_id", "epoch", "source_node_id", "destination_node_id")
+                        if any(expected[k] != current.get(k) for k in keys):
+                            raise ValueError("source_stop_evidence_changed")
+                    if authority.get("authorized") is not True:
+                        if authority.get("requires_refresh"):
+                            if self.refresh_blocks.get(sid) != self._refresh_key(sid, links, demands):
+                                return {"result":"refresh", "status":authority["status"]}
+                            refresh_needed = True
+                        raise ValueError("release_no_longer_authorized:" + authority["status"])
+                    checked = dict(status=authority["status"], demand_revision=row["revision"],
+                                   authority_snapshot_id=authority.get("snapshot_id"),
+                                   **({"source_stop":authority["source_stop"]} if work.get("source_stop") else {}))
+                if choice["accepted"]:
+                    self._install_guard(choice, links, demands, now)
+            else:
+                if sid in self.confirmed or any("release" not in work["completed"].get(dep, ())
+                                               for dep in work["dependencies"][sid]):
+                    raise ValueError("release_dependency_unconfirmed")
+                self._install_guard(choice, links, demands, now)
+                loads = Counter(self.budgets())
+                self._add(loads, choice)
+                self._capacity_guard(loads, choice["link_path"], links)
+        except ValueError as exc:
+            return {"result":"skip", "reason":str(exc), "refreshNeeded":refresh_needed}
+        return {"result":"issue", "authority":checked}
+
+    def _finish_step(self, now, work, spec):
+        phase, sid = spec["phase"], spec["sid"]
+        choice = work["decisions"][sid]
+        if spec["result"] == "skip":
+            if spec.get("refreshNeeded"):
+                work["refresh_needed"] = True
+            work["failures"].setdefault(sid, spec["reason"])
+            self._event("work_step_skipped", now, phase=phase, service_id=sid, reason=spec["reason"])
+            return False
+        if spec["result"] == "refresh":
+            work["queue"].insert(0, (phase, sid))
+            self._event("release_awaiting_config_refresh", now, service_id=sid, authority=spec["status"],
+                        retained_wire_bps=self.budgets())
+            self._query_confirmed(now, [sid], inside_order=True)
+            return True
+        if spec["authority"] is not None:
+            self._event("release_authority_checked", now, service_id=sid, **spec["authority"])
+        self.native_plan_id = f'{work["work_id"]}/P{self.plan_count + 1:04d}'
+        work["native_plan_ids"].append(self.native_plan_id)
+        self._event("work_step", now, phase=phase, service_id=sid, plan_id=self.native_plan_id,
+                    demand_revision=choice["demand_revision"], retained_wire_bps=self.budgets(),
+                    decision=self.confirmed[sid]["decision"] if phase == "release" else choice)
+        if phase == "release":
+            self._stop(now, sid, choice["reason"])
+        else:
+            self._begin(now, choice)
+        return True
+
+    def _commit_host_stage(self, now, kind, spec, restart):
+        if restart:
+            if kind == "step":
+                self.work["queue"].insert(0, (spec["phase"], spec["sid"]))
+            self._advance_work(now)
+        elif kind == "signature":
+            self._publish_signature(now, spec["operations"], spec["result"], spec["ok"])
+        elif not self._finish_step(now, self.work, spec):
+            self._advance_work(now)
+
     def _finish_work(self, now):
+        start = perf_counter_ns() if self.host_stages is not None else 0
         work = self.work
         links, demands = self._snapshots(now)
         active_targets = {}
@@ -619,11 +696,23 @@ class WorkLoop(ControlLoop):
                     operations=operations, retained_wire_bps=self.budgets())
         if not any(p.kind == Parameter.VAR_KEYWORD for p in self.verify_parameters.values()):
             opts = {key: value for key, value in opts.items() if key in self.verify_parameters}
-        result = self.roles.verify(work["work_id"], now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed), **opts)
+        args = (work["work_id"], now, deepcopy(links), deepcopy(demands), deepcopy(self.confirmed))
+        setup = perf_counter_ns() - start if self.host_stages is not None else 0
+        result = self.roles.verify(*args, **opts)
+        after = perf_counter_ns() if self.host_stages is not None else 0
         ok = (not work["failures"] and all(phase in work["completed"].get(sid, ())
               for phase, ids in (("release", work["release_ids"]), ("install", work["install_ids"])) for sid in ids))
         om_confirmed = result.get("configuration_matches") if isinstance(result, dict) else result
         ok = ok and om_confirmed is True
+        if self.host_stages is not None:
+            spec = {"operations":operations, "result":result, "ok":ok}
+            self.host_stages.prepare("signature", now, after, spec, links, demands,
+                                     prior_ns=setup+result["hostVerifyClock"]["durationNs"])
+            return
+        self._publish_signature(now, operations, result, ok)
+
+    def _publish_signature(self, now, operations, result, ok):
+        work = self.work
         self.last_result = {
             **operations, "work_id": work["work_id"], "snapshot_id": work["snapshot_id"],
             "verified_at_ns": now, "native_plan_ids": work["native_plan_ids"], "om": result, "verified": bool(ok),

@@ -1,0 +1,240 @@
+{
+  "enumerate": {
+    "candidates": [
+      {
+        "budget": "workorder",
+        "id": "X",
+        "pool": "reported_neighbors",
+        "scope": {
+          "kind": "writable_active",
+          "serviceIds": [
+            "ribbon"
+          ]
+        },
+        "stage": "repair",
+        "tool": "ranked_feasible_path"
+      }
+    ]
+  },
+  "output": {
+    "audit": {
+      "budgetMode": "shared",
+      "cappedServices": 0,
+      "expanded": 3,
+      "orderBy": "delay",
+      "usedKnowledge": [
+        "EX.PATH.DELAY"
+      ]
+    },
+    "patch": {
+      "ribbon": {
+        "allocatedBps": 1279,
+        "linkIds": [
+          "mint",
+          "plum"
+        ],
+        "nodes": [
+          "aster",
+          "birch",
+          "cedar"
+        ]
+      }
+    }
+  },
+  "registration": {
+    "catalogVersion": "collab.ranked-route.v2",
+    "contractVersion": "b03.rules.patch.v2",
+    "entrypoint": "collab_patch_rule:build_rules",
+    "id": "example.patch-router",
+    "options": {
+      "acceptKnowledge": true,
+      "customTools": {
+        "X": {
+          "budget": "workorder",
+          "permit": "priority_greedy",
+          "pool": "reported_neighbors",
+          "scope": "writable_active",
+          "tool": "ranked_feasible_path"
+        }
+      }
+    },
+    "version": "2.0.0"
+  },
+  "solve": {
+    "action": {
+      "budget": "workorder",
+      "id": "X",
+      "pool": "reported_neighbors",
+      "scope": {
+        "kind": "writable_active",
+        "serviceIds": [
+          "ribbon"
+        ]
+      },
+      "stage": "repair",
+      "tool": "ranked_feasible_path"
+    },
+    "authority": {
+      "allowedMethods": [
+        "priority_greedy"
+      ],
+      "executableServiceIds": [
+        "ribbon"
+      ],
+      "frozenHealthyServiceIds": [
+        "candle"
+      ],
+      "policyId": "example",
+      "policyVersion": "demo-authority",
+      "protectedServiceIds": [
+        "candle"
+      ],
+      "readableServiceIds": [
+        "candle",
+        "ribbon"
+      ]
+    },
+    "budgets": {
+      "maxChangedServices": 1,
+      "maxHops": 2,
+      "path_expansion_budget": 17,
+      "path_limit": 3,
+      "search_budget": 23,
+      "search_service_limit": 3
+    },
+    "knowledgeContext": [
+      {
+        "applicability": "Optional ordering among writable paths after applying the original demand, QoS and capacity limits.",
+        "content": "Try feasible paths in order of increasing end-to-end delay.",
+        "id": "EX.PATH.DELAY",
+        "sources": [
+          "collab/rules/README.md"
+        ],
+        "topics": [
+          "latency",
+          "feasible paths"
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "applicability": "Optional ordering among writable paths after applying the original demand, QoS and capacity limits.",
+        "content": "Try feasible paths with fewer links first.",
+        "id": "EX.PATH.HOPS",
+        "sources": [
+          "collab/rules/README.md"
+        ],
+        "topics": [
+          "hops",
+          "feasible paths"
+        ],
+        "version": "2.0.0"
+      }
+    ],
+    "schema": "b03.rules.patch.v2",
+    "snapshot": {
+      "assignments": {
+        "candle": {
+          "allocatedBps": 805,
+          "linkIds": [
+            "rose"
+          ],
+          "nodes": [
+            "aster",
+            "cedar"
+          ]
+        },
+        "ribbon": null
+      },
+      "configVersion": "synthetic-config",
+      "links": {
+        "mint": {
+          "_online": true,
+          "dstNodeId": "birch",
+          "params": {
+            "bandwidthBps": 4080,
+            "ber": 1e-08,
+            "delayMs": 1.8,
+            "jitterMs": 0.5,
+            "packetLossRate": 0.0001
+          },
+          "srcNodeId": "aster"
+        },
+        "plum": {
+          "_online": true,
+          "dstNodeId": "cedar",
+          "params": {
+            "bandwidthBps": 4480,
+            "ber": 1e-08,
+            "delayMs": 1.3,
+            "jitterMs": 0.5,
+            "packetLossRate": 0.0001
+          },
+          "srcNodeId": "birch"
+        },
+        "rose": {
+          "_online": true,
+          "dstNodeId": "cedar",
+          "params": {
+            "bandwidthBps": 4600,
+            "ber": 1e-08,
+            "delayMs": 9,
+            "jitterMs": 0.5,
+            "packetLossRate": 0.0001
+          },
+          "srcNodeId": "aster"
+        }
+      },
+      "nodes": {
+        "aster": {
+          "_online": true
+        },
+        "birch": {
+          "_online": true
+        },
+        "cedar": {
+          "_online": true
+        }
+      },
+      "objectiveVersion": "priority-classes-then-min-changes-v1",
+      "observedAtSec": 4.2,
+      "requests": {
+        "candle": {
+          "_deleted": false,
+          "category": "demo",
+          "dstNodeId": "cedar",
+          "priority": 1,
+          "requiredPayloadBps": 777,
+          "requirement": {
+            "bandwidthBps": 805,
+            "ber": 1e-05,
+            "delayMs": 15,
+            "jitterMs": 3,
+            "packetLossRate": 0.002
+          },
+          "serviceId": "candle",
+          "serviceType": "stream",
+          "srcNodeId": "aster"
+        },
+        "ribbon": {
+          "_deleted": false,
+          "category": "demo",
+          "dstNodeId": "cedar",
+          "priority": 4,
+          "requiredPayloadBps": 1234,
+          "requirement": {
+            "bandwidthBps": 1279,
+            "ber": 1e-05,
+            "delayMs": 15,
+            "jitterMs": 3,
+            "packetLossRate": 0.002
+          },
+          "serviceId": "ribbon",
+          "serviceType": "stream",
+          "srcNodeId": "aster"
+        }
+      },
+      "stateVersion": "synthetic-state"
+    },
+    "work": "demo-order"
+  }
+}

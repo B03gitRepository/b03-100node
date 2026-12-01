@@ -12,8 +12,6 @@ SOURCE = HERE.parents[1] / "src"
 sys.path.insert(0, str(SOURCE))
 import b03_formulas as formula
 
-DEFAULT = SOURCE / "collab_patch_rule.py"
-
 
 def load(path, factory):
     spec = importlib.util.spec_from_file_location("team_rule", path)
@@ -66,10 +64,11 @@ def check(msg, reply):
         raise ValueError("Audit references undelivered knowledge")
 
 
-def export_kit(directory):
+def export_kit(directory, edition):
     """将最小可独立运行的标准库自测工具包导出到新目录。"""
     root = HERE.parents[1]
-    members = ("collab/rules/check.py", "collab/rules/case.json", "src/collab_patch_rule.py",
+    variant = ("collab/rules/budget-v1.json","src/collab_budget_v1.py") if edition == "budget-v1" else ("collab/rules/case.json","src/collab_patch_rule.py")
+    members = ("collab/rules/check.py", *variant,
                formula.IMPLEMENTATION, formula.DECLARATION)
     directory.mkdir(parents=True, exist_ok=False)
     for name in members:
@@ -81,14 +80,19 @@ def export_kit(directory):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--provider", type=Path,default=DEFAULT)
+    ap.add_argument("--edition",choices=("ordinary","budget-v1"),default="ordinary",help="普通接口或版本化预算接口")
+    ap.add_argument("--provider", type=Path)
     ap.add_argument("--factory",default="build_rules")
     ap.add_argument("--registration", type=Path, help="自定义规则提供方的已解析注册配置 JSON 路径")
-    ap.add_argument("--case",type=Path,default=HERE/"case.json")
+    ap.add_argument("--case",type=Path)
     ap.add_argument("--export-kit", type=Path, help="将独立自测工具包导出到指定新目录")
     opts = ap.parse_args()
+    default = SOURCE / ("collab_budget_v1.py" if opts.edition=="budget-v1" else "collab_patch_rule.py")
+    reference = HERE / ("budget-v1.json" if opts.edition=="budget-v1" else "case.json")
+    opts.provider = opts.provider or default
+    opts.case = opts.case or reference
     if opts.export_kit is not None:
-        print(json.dumps({"files": export_kit(opts.export_kit)}))
+        print(json.dumps({"files": export_kit(opts.export_kit, opts.edition)}))
         return
     case = json.loads(opts.case.read_bytes())
     registered = json.loads(opts.registration.read_bytes()) if opts.registration else case["registration"]
@@ -102,7 +106,7 @@ def main():
         raise ValueError("Fixture action unavailable or illegal")
     output = provider.solve_action(deepcopy(msg))
     check(msg, output)
-    if opts.provider.resolve()==DEFAULT.resolve() and opts.case.resolve()==(HERE/"case.json"):
+    if opts.provider.resolve()==default.resolve():
         if output!=case["output"]:
             raise ValueError("Reference fixture changed")
         swapped = deepcopy(msg)

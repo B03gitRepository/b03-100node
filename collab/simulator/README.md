@@ -112,3 +112,5 @@ python run.py verify runs/probe-demo --strict-source --components config/collab-
 ```
 
 运行摘要会记录四类回调次数与探针请求数；`verify` 逐项核对回调次数、设备执行/回执/计量记录的有序 SHA-256 摘要，并把每次探针请求与真实变化端点及完成回调逐一对齐。
+
+[经验工单的设备生效、读回与计量边界](../../docs/EXPERIENCE.md)

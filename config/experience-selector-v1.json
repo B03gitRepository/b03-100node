@@ -1,0 +1,35 @@
+{
+  "extends": "components.json",
+  "simulator": {
+    "planClock": "b03.packet.host-ready.v1",
+    "dispatchClock": "b03.packet.host-dispatch.v1"
+  },
+  "model": {
+    "id": "b03.experience-selector",
+    "version": "2.0.0",
+    "entrypoint": "experience_selector:build_model",
+    "symbols": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "I",
+      "J",
+      "K",
+      "L"
+    ],
+    "options": {
+      "acceptKnowledge": true,
+      "losslessFastTables": true,
+      "experienceContract": "b03.knowledge.experience.consumer.v1",
+      "fallbackSymbols": [
+        "B",
+        "I"
+      ]
+    }
+  }
+}

@@ -61,6 +61,7 @@ python run.py verify runs/first --report runs/first-check.json
 
 - **本仓默认配置**：对应官方场景 `data/scenarios/sce20261012-conf01/sce03/`、默认脚本 **`01`**（3 条授权业务、固定工具 `I`、残余准入）；默认参考权重为 **`v372（动作映射 A–L）`**。全量业务可加 `--services all`，更多参数见 `python run.py run --help`。
 - **训练与采样入口**：20 / 100 节点统一通过 `episode.py sample` 与 `episode.py evaluate` 采样工单轨迹并获取 `U / W` 评价，模型组可自由接入自家训练器（详见 [collab/model/README.md](collab/model/README.md)）；本仓同时内置 `train.py step` / `train.py restore` 在线 PPO 参考入口（面向 `v374` 与脚本 `04/05`，详见 [docs/MODEL.md](docs/MODEL.md)）。
+- **工单经验**：已核验工单可显式采集和冻结，下一单可通过配置使用或关闭。[采集、部署和断库复验](docs/EXPERIENCE.md)
 - **源码单测**：运行 `python -B -m unittest discover -s tests`。
 
 **进阶用法按需查阅**（不在首页堆命令）：

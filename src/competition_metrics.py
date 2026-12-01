@@ -211,12 +211,19 @@ def competition_metrics(directory, summary):
             if any(type(v) is not int or v < 0 for v in times.values()):
                 raise ValueError("Invalid component timing")
             if times.get("chargedComponentWallNs") is not None:
-                if wall != row["solver_wall_ns"] + row["tool_choice"]["selectionWallNs"] + times["chargedComponentWallNs"]:
+                component_scope = row.get("host_clock", {}).get("legacyRoleSubtotalNs", wall)
+                if component_scope != row["solver_wall_ns"] + row["tool_choice"]["selectionWallNs"] + times["chargedComponentWallNs"]:
                     raise ValueError("Recorded component and policy durations disagree")
             orders[wid] = {"id": wid, "snapshot": row["snapshot_id"], "decisionNs": now,
                            "planReadyNs": now + wall, "generationComputeNs": wall,
                            "requestedServices": len(set(row["release_ids"] + row["install_ids"])),
                            "outcome": "no_device_change" if not row["release_ids"] and not row["install_ids"] else "pending"}
+            if "host_clock" in row:
+                from host_clock import check
+                durations = check(row)
+                orders[wid].update(generationComputeNs=durations["hostComputeNs"],
+                                   coordinationOverheadNs=durations["outerProtocolNs"]+durations["innerProtocolNs"],
+                                   readyDurationNs=durations["readyDurationNs"])
             if clocks:
                 status = (row.get("solver_audit") or {}).get("solverStatus")
                 orders[wid]["solverOutcome"] = status

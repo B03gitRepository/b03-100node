@@ -1,0 +1,21 @@
+{
+  "extends": "collab-rules.json",
+  "simulator": {
+    "planClock": "b03.packet.host-ready.v1",
+    "dispatchClock": "b03.packet.host-dispatch.v1"
+  },
+  "rules": {
+    "id": "b03.versioned-budget-router",
+    "version": "1.0.0",
+    "entrypoint": "experience_budget_v1:build_rules",
+    "options": {
+      "experienceContract": "b03.rules.experience.search-budget.v1"
+    },
+    "provenance": {
+      "localModules": [
+        "collab_budget_v1",
+        "experience_budget_v1"
+      ]
+    }
+  }
+}
