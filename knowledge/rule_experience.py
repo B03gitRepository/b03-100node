@@ -127,7 +127,7 @@ def check_consumption(row, registration, patch, *, replay=False):
         if extra is not None:raise ValueError("规则参数投递给了未启用的动作")
         return {"effective":None,"used":[]}
     if not patch:
-        raise ValueError("经验消费动作缺少实际补丁")
+        raise ValueError("经验调用动作缺少实际补丁")
     msg,reply=patch["input"],patch["output"]
     actual_rows=[v for v in msg.get("knowledgeContext",[]) if v.get("schema")==ROW]
     if actual_rows != ([extra] if extra else []):
@@ -139,7 +139,7 @@ def check_consumption(row, registration, patch, *, replay=False):
             or any(ident not in audit["usedKnowledge"] for ident in used)):
         raise ValueError("登记的经验编号与实际求解参数不符")
     if replay:
-        # 使用封存的通用搜索算法独立重算真实补丁及展开量，逐项核实际作用。
+        # 使用封存的通用搜索算法独立重算真实补丁及展开量，逐项核对实际作用。
         if provider_modules(registration) == VERSIONED_MODULES:
             from collab_budget_v1 import Router
         else:

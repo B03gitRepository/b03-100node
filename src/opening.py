@@ -23,8 +23,8 @@ def check_opening(target, snapshot, config, authority, mode, hold, *, rule_reque
         config = dict(config, max_path_hops=budget["maxHops"])
         conditional = rule_request.get("conditionalReservations", {})
         explicit = set((rule_output or {}).get("patch", {}))
-        # 此前已确认的旧代际路径在收到明确退场写指令前仍持续占用链路，
-        # 过期代际不会静默演变为修复请求。
+        # 此前已确认的旧配置版本路径在收到明确退场写指令前仍持续占用链路，
+        # 过期配置版本不会静默演变为修复请求。
         for sid in conditional.keys() - explicit:
             for lid in conditional[sid]["linkIds"]:
                 occupancy[lid] += conditional[sid]["allocatedBps"]

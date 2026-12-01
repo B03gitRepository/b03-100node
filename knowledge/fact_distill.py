@@ -12,7 +12,7 @@ COMPARISONS = {"tool": ("B", "I"), "budget": rule_experience.VALUES}
 
 
 def scoped_exposure(fact, start, end):
-    """在共同闭开区间逐业务累计失保，拒绝有缺口或重叠的计量数据。"""
+    """在共同左闭右开区间内逐业务累计未保障业务时长，拒绝有缺口或重叠的计量数据。"""
     by_service = defaultdict(int)
     cursor = start
     for low, high, unmet in fact["slices"]:
@@ -38,7 +38,7 @@ def same_decision(left, right):
 
 
 def comparison(left, right, kind, noise):
-    """两臂是同一已登记实验的两张工单。无偏好也返回具体原因。"""
+    """对比同一已登记实验的开启组与关闭组两张工单；无明显优劣时返回具体原因。"""
     a, fa = left
     b, fb = right
     if a["split"] != "train" or b["split"] != "train":
@@ -84,7 +84,7 @@ def first_candidate(bundle):
 
 
 def build_edition(objects, kind, deployment):
-    """审计清单保留原始对照详情与 W；运行时冻结资产仅保留脱耦特征、U、支持数与参数语义。"""
+    """审计清单保留原始对照详情与 W；运行时冻结资产仅保留去标识特征、U、支持数与参数语义。"""
     require(kind in COMPARISONS, "未知首单对照类型")
     arms = COMPARISONS[kind]
     groups = defaultdict(list)

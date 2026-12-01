@@ -87,7 +87,7 @@ def installed_path(sim, sid):
 
 
 def attach_device_readers(sim):
-    """在仿真时钟首次推进前，为每个节点挂接本地只读状态采集器。"""
+    """在仿真时钟首次推进前，为每个节点挂载本地只读状态采集器。"""
 
     def port(node, executor):
         def read(sid, epoch):
@@ -146,7 +146,7 @@ def bind_work_loop(sim, roles, emit, *, defer_unreachable_cleanup=True):
 
 
 class MeasurementMixin:
-    """混入类：观测原生事件与状态转换，并支持在测试回合中按需注入单次收包故障。"""
+    """扩展基类（Mixin）：观测原生事件与状态转换，并支持在测试回合中按需注入单次收包故障。"""
     def __init__(self, *args, drop_install_ack=False, **kwargs):
         self.meter = None
         self._meter_at = None

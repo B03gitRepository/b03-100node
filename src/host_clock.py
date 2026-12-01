@@ -1,4 +1,4 @@
-"""工单主机时钟。使用每个角色自身的单调钟时长，独立计算嵌套 A2A 的独占部分。"""
+"""工单主机时钟。使用每个角色自身的单调时钟时长，独立计算嵌套 A2A 的独占部分。"""
 
 SCHEMA = "b03.packet.host-ready.v1"
 PARTS = ("snapshotCopyNs", "controllerPrepareNs", "outerExchangeNs", "omBeforeRcNs", "innerExchangeNs",

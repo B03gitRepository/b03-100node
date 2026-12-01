@@ -83,7 +83,7 @@ def verify(conditions, events):
     if port is None:
         if any("experience_work_order" in p or
                "experienceContext" in p.get("tool_choice",{}).get("observation",{}) for p in plans.values()):
-            raise ValueError("停用的经验端口出现消费回执")
+            raise ValueError("停用的经验端口出现调用回执")
         return None
     states=order_records(events,"b03_observation_evidence","plan")
     diagnoses=order_records(events,"b03_om_diagnosis")
@@ -121,7 +121,7 @@ def verify(conditions, events):
             raise ValueError("模型实际目录与经验检索目录不一致")
         delivered=bool(not port.rule_parameters and choice["modelCalled"] and flow.model_accepts(model,conditions["rcPolicy"]))
         if row["modelDelivered"] is not delivered or flow.check_model_use(row,choice,delivered)!=row["modelUsed"]:
-            raise ValueError("选择器的实际消费、工单与投递记录不符")
+            raise ValueError("选择器的实际调用、工单与投递记录不符")
         if model["entrypoint"]=="experience_selector:build_model" and choice["modelCalled"]:
             from experience_selector import Selector
             reference=Selector(model["options"],model["symbols"])
@@ -139,7 +139,7 @@ def verify(conditions, events):
                     or rule["selected"]!=choice["selected"] or rule["row"]!=projection(row["result"],reg,choice["selected"])
                     or any(type(rule[v]) is not int or rule[v]<0 for v in ("prepareNs","auditNs"))
                     or rule["consumption"]!=check_consumption(rule,reg,plan["solver_audit"].get("rulePatch"),replay=True)):
-                raise ValueError("规则经验的实际载荷、消费或时钟不能从工单重建")
+                raise ValueError("规则经验的实际载荷、调用或时钟不能从工单重建")
             experience_ns+=rule["prepareNs"]+rule["auditNs"]
         baseline=plan["solver_wall_ns"]+choice["selectionWallNs"]
         charge = plan.get("host_clock", {}).get("legacyRoleSubtotalNs", plan["decision_wall_ns"])
@@ -148,7 +148,7 @@ def verify(conditions, events):
             if charge!=baseline+text_ns+experience_ns:
                 raise ValueError("经验开销未完整进入业务时钟")
         elif charge<baseline+experience_ns:
-            raise ValueError("外部规则计时未覆盖查询和消费")
+            raise ValueError("外部规则计时未覆盖查询和调用")
         rule_proof={"ruleConsumption":row["ruleDelivery"]["consumption"]} if port.rule_parameters else {}
         receipts.append({**rule_proof,"work":work,"snapshot":snap,"scope":scope,"selected":choice["selected"],
                          "usedKnowledge":row["modelUsed"],"reason":row["result"]["reason"],

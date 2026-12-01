@@ -20,7 +20,7 @@ def rule_semantics(root, catalog, rules):
 def require_replayable_catalog(rules):
     """沿用经验回执的独立目录核验要求，在正式选策开始前即可检查。"""
     if rules["entrypoint"] != "builtin" and rules.get("contractVersion") != "b03.rules.patch.v2":
-        raise ValueError("二期经验的外部规则需提供可独立核验的 v2 工具目录")
+        raise ValueError("冻结经验的外部规则需提供可独立核验的 v2 工具目录")
 
 
 class ExperiencePort:

@@ -49,7 +49,7 @@ def authenticated(run, proof_file, registry, pin):
 
 
 def confirmed_effect(wanted, writes, reads, held, state, check):
-    """需要当单签收。无写入时核对保持的每项原配置、代际和到达的读回。"""
+    """需要当单签收。无写入时核对保持的每项原配置、配置代次和到达的读回。"""
     if not check or not check["configuration_matches"] or any(check.get(k) for k in ("missing","unconfirmed","mismatched","unexpected_services")):
         return False
     if wanted:

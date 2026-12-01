@@ -1,4 +1,4 @@
-"""原生工单下发与终签的计时栅栏。只对已送达缓存和本地账本检查是否需要重核。"""
+"""原生工单下发与终签的触发门控。只依据已送达缓存和本地记录检查是否需要重核。"""
 from time import perf_counter_ns
 
 SCHEMA = "b03.packet.host-dispatch.v1"
@@ -12,7 +12,7 @@ def enabled(simulator):
 
 
 def lease(loop, now, links, demands):
-    """形成权限、QoS、结存、读回版本的当前状态及下一次可能到期的证据时刻。"""
+    """汇总权限、QoS、链路占用余量、读回版本的当前状态及下一次可能到期的证据时刻。"""
     key = loop._planning_inputs(links, demands, now)
     ttl = links.get("max_staleness_ns", loop.config["observation_ttl_ns"])
     demand_ttl = demands.get("max_staleness_ns", loop.config["observation_ttl_ns"])

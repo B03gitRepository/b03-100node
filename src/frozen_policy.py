@@ -96,7 +96,7 @@ def fast_indexed_table(columns, rows):
 
 
 def policy_observation(state, snapshot, ledger, diagnosis, config, actions, *, fast_tables=False):
-    """将 OM/RC 快照投影为模型输入观测；逐端点的原始采样时钟保留在工单证据中。"""
+    """将 OM/RC 快照转换为模型输入观测；逐端点的原始采样时钟保留在工单证据中。"""
     table = fast_indexed_table if fast_tables else indexed_table
     nodes = {name: i for i, name in enumerate(sorted(snapshot["nodes"]))}
     links = {name: i for i, name in enumerate(sorted(snapshot["links"]))}

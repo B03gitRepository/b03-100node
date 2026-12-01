@@ -110,7 +110,7 @@ def lookup(components, port, work, snap, stamp, *, diagnosis=None, state=None, o
 
 
 def check_om_advice(components, work, snap, state, diagnosis, receipt):
-    """RC 在任何下游消费之前，独立复核 OM 动态打包传来的知识建议。"""
+    """RC 在下游模型或规则调用之前，独立复核 OM 动态打包传来的知识建议。"""
     binding = components.knowledge.get("bindings", {}).get("om") if components else None
     if binding is None:
         if receipt is not None:

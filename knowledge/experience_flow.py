@@ -1,4 +1,4 @@
-"""在原 OM/RC 消息中传递经验，核对同一工单的已送达快照、实际工具和消费回执。"""
+"""在原 OM/RC 消息中传递经验，核对同一工单的已送达快照、实际工具和调用回执。"""
 from time import perf_counter_ns
 
 from knowledge.experience import FEATURE_VERSION, extract
@@ -82,15 +82,15 @@ def check_model_use(report, choice, delivered):
     actual = choice.get("observation",{}).get("experienceContext")
     if delivered:
         if actual!=report["result"] or not isinstance(choice.get("usedKnowledge"),list):
-            raise ValueError("模型收到的经验或实际消费回执不完整")
+            raise ValueError("模型收到的经验或实际调用回执不完整")
         ids = choice["usedKnowledge"]
         result = report["result"]
         if ids and (ids!=[result["id"]] or result["id"] is None or result["reason"]!="hit"
                     or result["payload"].get("tool")!=choice["selected"]):
-            raise ValueError("模型记录的经验消费与实际合法动作不符")
+            raise ValueError("模型记录的经验调用与实际合法动作不符")
         return list(ids)
     if actual is not None:
-        raise ValueError("模型收到未登记的二期经验")
+        raise ValueError("模型收到未登记的冻结经验")
     return []
 
 

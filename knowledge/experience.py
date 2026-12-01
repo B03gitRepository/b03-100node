@@ -1,4 +1,4 @@
-"""将一张 OM 已送达的工单快照投影为无实体编号的状态特征。"""
+"""将一张 OM 已送达的工单快照提取为无实体编号的状态特征。"""
 from __future__ import annotations
 
 FEATURE_VERSION = "b03.knowledge.experience.features.v1"

@@ -31,7 +31,7 @@ def _offline_destinations(services, ports):
 
 
 def offline_destinations(state):
-    """评估角色视图中的已送达观测，保留用于下发核验的离线证人探针。"""
+    """评估角色视图中的已送达观测，保留用于下发核验的邻居离线佐证探针。"""
     ports = ((lid, who, link["dst_node_id"] if who == link["src_node_id"] else link["src_node_id"],
               p["sampled_at_ns"], p["admin_up"], p["endpoint_online"])
              for lid,link in state["links"].items() for who,p in link.get("reports", {}).items()

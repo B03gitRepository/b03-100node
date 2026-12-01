@@ -35,7 +35,7 @@ class Deployment:
             return False
         if kind=="tool":
             return fact["ruleSignature"]==self.semantics
-        # 训练驱动仅切换首次预算；部署驱动从 RC 取同一个枚举值，底层 Router 原件逐字节一致。
+        # 训练驱动仅切换首次预算；部署驱动从 RC 取同一个枚举值，底层 Router 源码逐字节一致。
         original=c["solverModules"]
         return (set(original)=={"collab_patch_rule","training_first_budget"}
                 and original["collab_patch_rule"]==self.providers["collab_budget_v1"]

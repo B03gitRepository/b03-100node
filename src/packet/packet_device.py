@@ -103,7 +103,7 @@ class WorkLoop(ControlLoop):
         # 保持原生新鲜探针视图不变；部分刚到达的 ACK 版本可能比最后一次探针更新。
         links["controller_known_node_versions"] = dict(self.versions)
         if self.deferred_cleanups:
-            # 挂起写指令已过期失效；其他业务使用各自的代际键并共用节点版本号保护，
+            # 挂起写指令已过期失效；其他业务使用各自的配置版本键并共用节点版本号保护，
             # 被挂起的旧路径仍持续占用链路预留线速。
             held = [item["transaction"] for item in self.deferred_cleanups.values()]
             links["controller_pending_cleanups"] = sorted(
@@ -368,7 +368,7 @@ class WorkLoop(ControlLoop):
         offline_probe = None
         if now < tr["deadline_ns"]:
             # 若仅仅是静默无回音，则等待完整事务超时；若原写指令已过期、只读对账也超时，
-            # 且收到新鲜明确的邻居离线证人探针，则可提前触发挂起，避免长阻塞后续工单。
+            # 且收到新鲜明确的邻居离线佐证探针，则可提前触发挂起，避免长时间阻塞后续工单。
             # （提前挂起同样完整保留原链路预留，绝不提前释放带宽。）
             delivered = self.link_reports.snapshot(now)
             offline_probe = self._port_witness(node, original["issued_at_ns"], delivered, now, online=False)
@@ -687,8 +687,8 @@ class WorkLoop(ControlLoop):
                     for sid in active_targets for node, row in work["receipts"][sid]["install"]["nodes"].items())
         if stale and not work["joint_rechecked"]:
             # 较早完成的业务可能比最后一项早结束很多秒，需在整单 OM 终审前补齐统一新鲜窗口。
-            # 旧释放读回用于证明早先的释放栅栏已经成立，即使同一源端随后又在新代际上重新激活。
-            # （确保整单签收与历史代际退场证据均完整可溯。）
+            # 旧释放读回用于确认早先的释放动作已经生效，即使同一源端随后又在新配置版本上重新激活。
+            # （确保整单签收与历史版本退场证据均完整可溯。）
             self._start_readout(now, "install", final_targets=active_targets)
             return
         operations = {key: deepcopy(work[key]) for key in ("release_ids", "install_ids", "completed", "failures")}

@@ -262,7 +262,7 @@ def _superseded(demand, ack):
 
 
 def _model(state, headroom, permitted, *, verified_snapshot_id=None):
-    # 求解代价与分配均按线路速率（wire bps）计算；需求不明的已确认业务、旧代际
+    # 求解代价与分配均按线路速率（wire bps）计算；需求不明的已确认业务、旧配置版本
     # 以及状态未决的预配路径都继续扣除未建模余量，避免超额分配带宽。
     raw, acks = state["links"], state["confirmed"]
     demands = {sid: row for sid, row in state["services"].items() if row["fresh"]}
@@ -271,7 +271,7 @@ def _model(state, headroom, permitted, *, verified_snapshot_id=None):
     superseded = {sid for sid, row in demands.items() if _superseded(row, acks.get(sid))}
     uncertain = {sid for sid, record in acks.items() if not record["configuration_evidence"]["verified"]}
     # 业务每次需求修订时，原生源端都会收回旧发送许可；但在设备确认退场前，
-    # 旧代际路径仍继续保留在链路预留账本中。
+    # 旧配置版本路径仍继续保留在链路预留记录中。
     current = {sid: _assignment(acks[sid]["decision"]) if sid in acks and sid not in superseded and sid not in uncertain else None
                for sid in requests}
     modeled_load = loads(raw, current)
@@ -377,7 +377,7 @@ def _diagnose(state, snapshot, ledger, config, allowed, protected, network_facts
             rows[sid]["authorized"] = False
         lifecycle["lifecycle_release"] = {"owner": "controller", "release_ids": expiring,
                                           "deferred_active_ids": deferred, "deferred_refresh_ids": refresh}
-        # 这些已获新鲜读回验证的旧代际现在可以安全退场；其他维护与活跃任务
+        # 这些已通过新鲜读回验证的旧配置版本现在可以安全退场；其他维护与活跃任务
         # 将在下一张观测快照中各自获取独立授权。
         authorized, refresh = expiring, []
     elif allow_source_stop and (stop := choose_source_stop(state, allowed - protected, healthy)):
@@ -410,7 +410,7 @@ def _bound(work_id, state, config, diagnosis, snapshot, policy_hash, *, verified
 
 
 def _conditional_reservations(state, authority):
-    """整理已被新版需求取代、但设备已确认的旧代际（epoch）预留，供求解器按条件复用。"""
+    """整理已被新版需求取代、但设备已确认的旧配置版本（epoch）预留，供求解器按条件复用。"""
     result = {}
     for sid in authority["executableServiceIds"]:
         ack = state["confirmed"].get(sid)
@@ -424,8 +424,8 @@ def _device_plan(bound, state, target, ledger, audit):
     writable = set(bound["authority"]["executableServiceIds"])
     proposal = audit.get("rulePatch")
     if proposal:
-        # 补丁中未提及的业务保持现有已安装代际不变，即便逻辑快照把新修订显示为未分配；
-        # 一次被拒绝的安装不应隐式撤销原本完好的旧代际配置。
+        # 补丁中未提及的业务保持现有已安装配置版本不变，即便逻辑快照把新修订显示为未分配；
+        # 一次被拒绝的安装不应隐式撤销原本完好的旧配置版本。
         # （保证未受影响业务的转发连续性。）
         intended = set(proposal["output"]["patch"]) | set(audit.get("openingAdmission", {}).get("applied", []))
         writable &= intended - set(audit.get("strictPacketQosRejected", []))
@@ -673,7 +673,7 @@ def _resource(work_id, state, model, ledger, config, diagnosis, policy_hash, cho
         if rules is not None:
             timing["chargedComponentWallNs"] += om_advice["wallNs"]
     if experience is not None:
-        # 外部规则的整段 RC 时钟已经包含 RC 查询与消费核查。OM 提取发生在该段之前。
+        # 外部规则的整段 RC 时钟已经包含 RC 查询与调用核查。OM 提取发生在该段之前。
         om_ns = om_experience["wallNs"]
         if rules is None:
             decision += om_ns + experience["queryWallNs"] + experience["consumerAuditWallNs"]

@@ -1,6 +1,6 @@
 """采集并核验单次分组运行实际生效的源码、组件与依赖环境指纹。
 
-源码核验直接扫描已安装的发行包而不执行插件工厂函数；
+源码核验直接扫描已安装的发行包而不执行插件初始化函数；
 普通便携归档核验不会触发本地环境采集逻辑。
 """
 from __future__ import annotations
@@ -431,7 +431,7 @@ def checkout_files(root, native):
         paths.extend([root / "config/model.json", root / "requirements-model.txt"])
     if (root / "src/b03_formulas.py").is_file():
         paths.append(root / "knowledge/formulas-v1.json")
-    # 合作方工厂函数可以委托调用仓内任何公开辅助模块（含示例模块）。
+    # 合作方初始化函数可以委托调用仓内任何公开辅助模块（含示例模块）。
     paths.extend(checkout_python_files(root))
     return {p.relative_to(root).as_posix(): sha256(p) for p in sorted(paths)}
 

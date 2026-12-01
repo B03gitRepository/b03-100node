@@ -103,7 +103,7 @@ def _qos(fields):
 
 
 def build_foundation(topology, initial_services, channel_profile, resources, node_capabilities):
-    """仅基于 0 秒开局配置生成静态底图，严禁读取后续事件脚本、活跃列表或仿真内部状态。"""
+    """仅基于 0 秒开局配置生成静态底图，不读取后续事件脚本、活跃列表或仿真内部状态。"""
     constraints = check_resources(resources)
     profiles = _capabilities(node_capabilities, declared=False)
     effective = topology
