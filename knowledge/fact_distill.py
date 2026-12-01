@@ -1,4 +1,4 @@
-"""从核验事实构建首单经验。比较总窗 U，用干扰前共同生效的设备结果解释当步差异。"""
+"""从已核验工单事实提炼首单经验：按整窗未加权 U 比较优劣，并用下次干扰前共同生效窗口归因当步差异。"""
 from collections import defaultdict
 from itertools import combinations, product
 
@@ -84,7 +84,7 @@ def first_candidate(bundle):
 
 
 def build_edition(objects, kind, deployment):
-    """审计清单保留原件和 W。下列运行时来源摘要只取合法特征、U、支持数和参数语义。"""
+    """审计清单保留原始对照详情与 W；运行时冻结资产仅保留脱耦特征、U、支持数与参数语义。"""
     require(kind in COMPARISONS, "未知首单对照类型")
     arms = COMPARISONS[kind]
     groups = defaultdict(list)

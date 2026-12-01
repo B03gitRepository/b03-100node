@@ -1,4 +1,4 @@
-"""登记后的部署资料及可携带的冻结版。运行时只复制所用资产清单，训练事实保存在来源库。"""
+"""生成可独立分发的冻结经验部署包（含冻结资产与开/关配置），运行时无需访问原事实库。"""
 from copy import deepcopy
 import hashlib
 from pathlib import Path

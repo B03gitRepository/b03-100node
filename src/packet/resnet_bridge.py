@@ -58,7 +58,7 @@ class ReportingExecutor:
 
 
 class ControlPort:
-    """向工单循环暴露的受限控制端口：仅提供已送达观测缓存和唯一分组指令发送器。"""
+    """向工单循环暴露的只读/唯一写入端口：仅提供已送达观测缓存和唯一分组指令发送器。"""
 
     def __init__(self, controller):
         self.link_reports = SimpleNamespace(snapshot=controller.link_reports.snapshot)
@@ -264,7 +264,7 @@ class PublicSimulation(MeasurementMixin, Simulation):
                 nodes.update(endpoints)
         if not changes:
             return
-        # 仅对可见链路变化批次递增序号；纯隐藏需求批次不得通过时序或序号向策略泄密。
+        # 仅对可见链路变化批次递增序号，避免需求事件通过序号间接暴露给尚未收到上报的策略。
         event = {"sequence": self.ports.counts["event"] + 1, "timeNs": now, "changes": changes,
                  "probeNodes": sorted(nodes), "remainingNs": self.end_ns - now}
         for node, delay in self.ports.event(event):

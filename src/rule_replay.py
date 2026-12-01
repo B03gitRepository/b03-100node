@@ -30,7 +30,7 @@ def replay_diagnosis(conditions, state):
     snapshot, ledger = roles._model(state, waterline, allowed - protected)
     config = roles._configuration(protected, snapshot)
     # 旧版本运行虽然也送达了同样的探针，但当时尚不支持开启目的离线停源工单；
-    # 此处按封存的产出方源码清单判定，离线回放绝不能事后追授新权限。
+    # 此处按封存的产出方源码清单判定，回放时沿用当时版本的权限边界。
     allow_source_stop = "src/packet/destination_guard.py" in conditions.get("implementationSha256", {})
     diagnosis = roles._diagnose(state, snapshot, ledger, config, allowed, protected,
                                 allow_source_stop=allow_source_stop)

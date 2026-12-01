@@ -1,4 +1,4 @@
-"""从授权原生归档显式采集、冻结、查询和导出经验。正常运行工单只读指定配置。"""
+"""从已核验工单中显式采集、冻结、查询和导出经验（常规运行工单不写经验库，仅按配置读取）。"""
 import argparse
 import json
 from pathlib import Path
@@ -14,22 +14,27 @@ from knowledge.frozen_export import Deployment, check_kit, checked_edition, expo
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     commands=parser.add_subparsers(dest="command",required=True)
-    collect=commands.add_parser("collect",help="核验登记和原生文件，导入一张工单")
-    for name in ("run","proof","registry","registry-sha","store"):
-        collect.add_argument("--"+name, required=True)
-    make=commands.add_parser("freeze",help="按全部同条件证据生成冻结版及独立审计清单")
-    make.add_argument("--kind",choices=("tool","budget"),required=True)
-    make.add_argument("--profile",type=Path,required=True)
-    make.add_argument("--store",type=Path,required=True)
-    copy=commands.add_parser("export",help="导出冻结版、开关配置和依赖摘要")
-    for name in ("store","edition","profile","output"):
-        copy.add_argument("--"+name,required=True)
-    check=commands.add_parser("check",help="离开原库校验导出清单和指定版本")
-    check.add_argument("--kit",required=True)
-    check.add_argument("--edition",required=True)
-    status=commands.add_parser("status",help="显示指定冻结版内容或已导入数量")
-    status.add_argument("--store",type=Path,required=True)
-    status.add_argument("--edition")
+    collect=commands.add_parser("collect",help="核验工单与登记索引，将单张工单导入经验库")
+    collect.add_argument("--run",required=True,help="已完成的工单输出目录路径")
+    collect.add_argument("--proof",required=True,help="对应工单的严格核验报告 JSON（由 run.py verify --strict-source 生成）")
+    collect.add_argument("--registry",required=True,help="训练/复盘工单登记索引 JSON 路径")
+    collect.add_argument("--registry-sha",required=True,help="登记索引文件的预期 SHA-256 摘要")
+    collect.add_argument("--store",required=True,help="本地经验事实库目录路径")
+    make=commands.add_parser("freeze",help="按库内全部同条件对照证据生成冻结经验版及审计清单")
+    make.add_argument("--kind",choices=("tool","budget"),required=True,help="经验类型：tool（选工具建议）或 budget（规则搜索预算建议）")
+    make.add_argument("--profile",type=Path,required=True,help="配套部署配置模板 JSON 路径")
+    make.add_argument("--store",type=Path,required=True,help="本地经验事实库目录路径")
+    copy=commands.add_parser("export",help="导出独立的冻结经验部署包（含经验资产与开/关配置）")
+    copy.add_argument("--store",required=True,help="本地经验事实库目录路径")
+    copy.add_argument("--edition",required=True,help="待导出的冻结经验版 SHA-256 版本号")
+    copy.add_argument("--profile",required=True,help="配套部署配置模板 JSON 路径")
+    copy.add_argument("--output",required=True,help="导出部署包的目标新目录路径")
+    check=commands.add_parser("check",help="不依赖原经验库，独立校验导出部署包的完整性与版本号")
+    check.add_argument("--kit",required=True,help="已导出的冻结经验部署包目录路径")
+    check.add_argument("--edition",required=True,help="预期冻结经验版 SHA-256 版本号")
+    status=commands.add_parser("status",help="查看已导入工单计数，或输出指定冻结版的具体内容")
+    status.add_argument("--store",type=Path,required=True,help="本地经验事实库目录路径")
+    status.add_argument("--edition",help="可选：指定冻结经验版 SHA-256 以查看详细条目")
     args=parser.parse_args()
     if args.command=="collect":
         item=native_facts(args.run,args.proof,args.registry,args.registry_sha)

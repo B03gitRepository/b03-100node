@@ -24,7 +24,7 @@ API_PREFIX = "/api/open/v1"
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # 参赛令牌仅属于当前配置的官方仿真器，禁止自动重定向以防令牌泄露。
+        # 访问令牌仅发往当前配置的服务地址，关闭自动重定向避免令牌跨主机发送。
         return None
 
 
@@ -114,7 +114,7 @@ def read_status(url, token, service_id, expected_path, wait_seconds):
 
 
 def add_arguments(parser):
-    parser.add_argument("--base-url", default=os.getenv("B03_OPEN_BASE_URL", "http://127.0.0.1:10100"))
+    parser.add_argument("--base-url", default=os.getenv("B03_OPEN_BASE_URL", "http://127.0.0.1:10100"), help="赛事仿真服务 HTTP 基地址（默认读 B03_OPEN_BASE_URL，回退为 http://127.0.0.1:10100）")
     parser.add_argument("--service", help="查询此业务的生效路径，省略时查询场景就绪状态")
     parser.add_argument("--expected-path", help="核对此前受理的 pathId，须同时提供 --service")
     parser.add_argument("--wait-seconds", type=float, default=0.0, help="等待重查的总秒数，默认只查询一次")

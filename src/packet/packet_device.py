@@ -858,7 +858,7 @@ class WorkLoop(ControlLoop):
         batch = self.readout
         if not self._accept_readout(batch, ack, now, node) or batch["waiting"]:
             return
-        # 禁止把早已过期的早期样本与后到的回复拼在一起冒充新鲜读回。
+        # 同一业务的各跳读回须落在同一新鲜窗口内，不混用已过期的早期样本。
         self._snapshots(now)
         stale = [key for key, row in batch["received"].items()
                  if now - row["observed_at_ns"] > self.config["observation_ttl_ns"]
@@ -977,7 +977,7 @@ class WorkLoop(ControlLoop):
             if phase == "install":
                 work["failures"].setdefault(sid, reason)
             if source and source["active_epoch"] == epoch and source["enabled"]:
-                # 在受影响的源端尚未确认停发前，严禁先拆除中间节点的转发规则。
+                # 在受影响的源端确认停发前，先保留中间节点的转发规则，防止在途分组被提前丢弃。
                 tr["rollback"] = phase != "release"
                 tr["old"] = tr.get("old") or {"epoch": epoch, "decision": choice}
                 tr["status"] = "stopping"

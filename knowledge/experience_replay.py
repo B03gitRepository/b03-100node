@@ -1,4 +1,4 @@
-"""基于工单归档和其原有工具实现指纹，独立复算二期观测、检索与实际选策。"""
+"""基于已保存工单与原工具实现指纹，离线复算特征提取、经验检索与实际选策。"""
 import hashlib
 
 from knowledge.agent_facts import evidence_digest, order_records

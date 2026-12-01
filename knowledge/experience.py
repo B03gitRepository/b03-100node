@@ -11,7 +11,7 @@ def permille(count, total):
     return (1000 * count + total // 2) // total if total else None
 
 def extract(state, diagnosis):
-    """返回千分比向量和内部证据时钟。共享经验资产只取向量。"""
+    """返回八维千分比特征向量与证据时间戳；冻结经验资产仅保留特征向量。"""
     now = state["now_ns"]
     links = state["links"]
     services = state["services"]

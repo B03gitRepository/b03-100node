@@ -263,7 +263,7 @@ def _superseded(demand, ack):
 
 def _model(state, headroom, permitted, *, verified_snapshot_id=None):
     # 求解代价与分配均按线路速率（wire bps）计算；需求不明的已确认业务、旧代际
-    # 以及状态未决的预配路径都继续扣除未建模余量，绝不超卖带宽。
+    # 以及状态未决的预配路径都继续扣除未建模余量，避免超额分配带宽。
     raw, acks = state["links"], state["confirmed"]
     demands = {sid: row for sid, row in state["services"].items() if row["fresh"]}
     requests = {sid: dict(_request(row["service"]), _deleted=not (row["active"] and row["registered"]))
@@ -425,7 +425,7 @@ def _device_plan(bound, state, target, ledger, audit):
     proposal = audit.get("rulePatch")
     if proposal:
         # 补丁中未提及的业务保持现有已安装代际不变，即便逻辑快照把新修订显示为未分配；
-        # 一次被拒绝的安装绝不能隐式撤销原本完好的旧代际配置。
+        # 一次被拒绝的安装不应隐式撤销原本完好的旧代际配置。
         # （保证未受影响业务的转发连续性。）
         intended = set(proposal["output"]["patch"]) | set(audit.get("openingAdmission", {}).get("applied", []))
         writable &= intended - set(audit.get("strictPacketQosRejected", []))

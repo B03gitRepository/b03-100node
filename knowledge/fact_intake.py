@@ -1,4 +1,4 @@
-"""把已核验的原生工单映射为工单事实。审计来源与运行时可见的八维特征各自保存。"""
+"""将已核验的工单归档抽取为结构化事实，分别保存审计来源与运行时八维特征。"""
 from bisect import bisect_right
 from collections import defaultdict
 from decimal import Decimal
