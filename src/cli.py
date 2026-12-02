@@ -83,6 +83,8 @@ def main(argv=None, *, on_policy_ready=None):
     observe_parser = actions.add_parser("official-observe", help="采集官方只读观测和名义容量变化")
     add_observe_arguments(observe_parser)
     run = actions.add_parser("run", help="运行分组仿真时钟与 B03 工单控制闭环")
+    from official_cli import add_arguments as official_args
+    official_args(run)
     run.add_argument("--simulator", help="只读 resnet_py 仿真引擎目录（默认优先取 B03_SIMULATOR，否则用仓内 simulator/resnet_py）")
     source = run.add_mutually_exclusive_group()
     source.add_argument("--data", type=Path, help="官方数据集压缩包、解压根目录或具体场景目录")
@@ -120,6 +122,8 @@ def main(argv=None, *, on_policy_ready=None):
     check.add_argument("directory", type=Path)
     check.add_argument("--require-complete-drain", action="store_true",
                        help="开启排空完结硬门禁：若排空截止时仍有未结工单或未记录排空状态，则验收失败（返回非零）")
+    check.add_argument("--official-source", type=Path,
+                       help="严格核验官方 HTTP 工单时指定该次归档的完整仓库源码")
     check.add_argument("--report", type=Path, help="将完整的逐业务核验报告输出到指定新文件")
     run.add_argument("--components", type=Path, help="组件注册清单路径（默认：config/components.json）")
     run.add_argument("--record-component-io", action="store_true", help="保存求解器精确输入输出记录，便于本地复现与样例导出")
@@ -153,6 +157,20 @@ def main(argv=None, *, on_policy_ready=None):
     packet = ROOT / "src/packet"
     runtime = ROOT / "src/rules"
     sys.path[:0] = [str(runtime / "vendor/src"), str(runtime), str(packet), str(ROOT)]
+    if args.command == "run" and args.backend == "official":
+        from official_workorders import execute as run_official
+        return run_official(args)
+    if args.command == "verify" and (args.directory / "official.sqlite3").is_file():
+        from official_verify import verify as verify_official
+        result = verify_official(args.directory, strict_source=args.strict_source, source=args.official_source)
+        if args.report:
+            json_file(args.report, result)
+        print(json.dumps(result, ensure_ascii=False))
+        if args.require_complete_drain and not result["drainComplete"]:
+            check.exit(1, "官方工单结束时仍有待证的操作或业务。\n")
+        return
+    if args.command == "verify" and args.official_source:
+        check.error("--official-source 仅用于官方 HTTP 工单")
     from component_config import load_components
     if args.command in ("verify", "examples"):
         manifest = load_components(args.components) if args.components else None

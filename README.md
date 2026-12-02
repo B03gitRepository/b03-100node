@@ -2,7 +2,7 @@
 
 > 本仓库为 **100 节点** 分组仿真协作基线（与另一规模共用同一套组件接口和评测闭环）。
 >
-> 核心导航：[四组契约、样例与自测](collab/README.md) · [工单经验指南](docs/EXPERIENCE.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md)
+> 核心导航：[四组契约、样例与自测](collab/README.md) · [工单经验指南](docs/EXPERIENCE.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md) · [官方 HTTP 工单与复验](docs/OFFICIAL_HTTP.md)
 
 ---
 

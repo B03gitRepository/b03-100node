@@ -6,41 +6,12 @@ import os
 from pathlib import Path
 import tempfile
 import time
-from urllib.error import HTTPError
 from urllib.parse import quote
-from urllib.request import Request, build_opener
 
 from official_capacity import OfficialLinkAccount
-from official_sim_status import NoRedirect, endpoint
 
 
-class OfficialReadClient:
-    def __init__(self, base_url, token):
-        self.prefix = endpoint(base_url, None).removesuffix("/topology")
-        if not token or not token.isascii() or any(not 32 <= ord(c) < 127 for c in token):
-            raise ValueError("需要本实例的有效公开接口令牌")
-        self.headers = {"X-Open-Token": token, "X-Agent-Id": "b03-om", "Accept": "application/json"}
-        self.opener = build_opener(NoRedirect)
-        self.log = []
-
-    def get(self, resource):
-        start = time.monotonic_ns()
-        request = Request(self.prefix + resource, headers=self.headers)
-        try:
-            response = self.opener.open(request, timeout=6.0)
-        except HTTPError as error:
-            if not 400 <= error.code < 600:
-                error.close()
-                raise
-            response = error
-        with response:
-            reply = json.load(response)
-            http_status = response.status
-        if not isinstance(reply, dict) or type(reply.get("code")) is not int:
-            raise ValueError("官方回复缺少整数状态码")
-        self.log.append({"resource": resource, "httpStatus": http_status,
-                         "elapsedNs": time.monotonic_ns() - start, "reply": reply})
-        return reply
+from official_http import OfficialReadClient
 
 
 def _data(reply, field):

@@ -14,21 +14,21 @@ from scenario_manifest import native_source_files, read_custom_manifest, selecte
 from scene import DEPENDENCY, PROFILE, ROOT, sha256, simulator_root, verify_engine, write_json
 
 
-def source_identity():
+def source_identity(root=ROOT):
     """保留完整的历史源码清单结构，确保旧工具与归档复核兼容。"""
     # 场景输入另有逐次运行证据；历史用例索引仅用于离线复查。
-    knowledge = ROOT / "knowledge"
+    knowledge = root / "knowledge"
     shared_json = [p for p in knowledge.rglob("*.json")
                    if p.relative_to(knowledge).parts[0] not in {"scenarios", "cases"}]
-    paths = [ROOT / "run.py", *(ROOT / "config").glob("*.json"),
-             *shared_json, *checkout_python_files(ROOT)]
-    if (ROOT / "experience.py").is_file():
-        paths.append(ROOT / "experience.py")
-    if (ROOT / "episode.py").is_file():
-        paths.append(ROOT / "episode.py")
-    if (ROOT / "train.py").is_file():
-        paths.append(ROOT / "train.py")
-    return {p.relative_to(ROOT).as_posix(): sha256(p) for p in sorted(paths)}
+    paths = [root / "run.py", *(root / "config").glob("*.json"),
+             *shared_json, *checkout_python_files(root)]
+    if (root / "experience.py").is_file():
+        paths.append(root / "experience.py")
+    if (root / "episode.py").is_file():
+        paths.append(root / "episode.py")
+    if (root / "train.py").is_file():
+        paths.append(root / "train.py")
+    return {p.relative_to(root).as_posix(): sha256(p) for p in sorted(paths)}
 
 
 def contract_for_mode(mode, version=3):
