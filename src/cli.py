@@ -79,6 +79,9 @@ def main(argv=None, *, on_policy_ready=None):
     from official_sim_status import add_arguments as add_official_arguments, query as official_query
     status_parser = actions.add_parser("official-status", help="查询赛事 HTTP 场景就绪状态或业务路径生效状态")
     add_official_arguments(status_parser)
+    from official_observation import add_arguments as add_observe_arguments, execute as observe_official
+    observe_parser = actions.add_parser("official-observe", help="采集官方只读观测和名义容量变化")
+    add_observe_arguments(observe_parser)
     run = actions.add_parser("run", help="运行分组仿真时钟与 B03 工单控制闭环")
     run.add_argument("--simulator", help="只读 resnet_py 仿真引擎目录（默认优先取 B03_SIMULATOR，否则用仓内 simulator/resnet_py）")
     source = run.add_mutually_exclusive_group()
@@ -141,6 +144,8 @@ def main(argv=None, *, on_policy_ready=None):
         command.add_argument("--simulator",
                              help="严格核验时指定原运行使用的分组仿真器路径")
     args = parser.parse_args(argv)
+    if args.command == "official-observe":
+        return observe_official(args)
     if args.command == "official-status":
         raise SystemExit(official_query(args, status_parser))
     if not __debug__:
