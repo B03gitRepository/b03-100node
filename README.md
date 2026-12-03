@@ -2,7 +2,7 @@
 
 > 本仓库为 **100 节点** 分组仿真协作基线（与另一规模共用同一套组件接口和评测闭环）。
 >
-> 核心导航：[四组契约、样例与自测](collab/README.md) · [工单经验指南](docs/EXPERIENCE.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md) · [官方 HTTP 工单与复验](docs/OFFICIAL_HTTP.md)
+> 核心导航：[三组分工、组件契约与自测](collab/README.md) · [工单经验指南](docs/EXPERIENCE.md) · [实测基线与指标](docs/RELEASE_RESULTS.md) · [完整对接与评分指南](docs/JOINT_OPTIMIZATION.md) · [场景底图、诊断知识与新策略](docs/FOUNDATION.md) · [官方 HTTP 工单与复验](docs/OFFICIAL_HTTP.md)
 
 ---
 
@@ -10,7 +10,7 @@
 
 ![B03 通信网络资源管控系统架构全景](docs/architecture.svg)
 
-> 💡 **交互式流程演示**：克隆仓库后，用浏览器直接打开 [docs/flow_demo.html](docs/flow_demo.html) 即可单步播放“一张工单如何走完闭环”及“四组改哪里”（离线单文件，无需联网或装依赖）。
+克隆仓库后可用浏览器打开[交互式流程演示](docs/flow_demo.html)，逐步查看分组工单怎样走完闭环，也可查看三个研发组的职责和系统集成接口。
 
 系统由 **运维智能体（OM）** 和 **资源控制智能体（RC）** 协作，围绕一张工单走完 5 步闭环：
 
@@ -24,19 +24,19 @@
 
 ---
 
-## 二、按小组快速找入口
+## 二、三个研发组的入口
 
-| 小组 | 你负责替换的部分 | 配置示例（基于 `config/components.json`） | 接口细则文档 |
+| 研发组 | 负责的工作 | 分组后端配置示例 | 开工手册 |
 |---|---|---|---|
-| **模型组** | 从已送达观测选一个合法工具；两种规模共用采样与评价接口 | `config/collab-selector.json` | [模型组开工](collab/model/README.md) |
-| **规则组** | 接收快照、权限与预算，返回需变更的业务路径和审计信息 | `config/collab-rules.json` | [规则组开工](collab/rules/README.md) |
-| **知识库组** | 按 ID 或主题返回本版条目，排序可调；OM、规则与模型可各自启用 | `config/collab-rules-knowledge.json` | [知识组开工](collab/knowledge/README.md) |
-| **仿真组** | 通过事件、已送达观测、设备和计量四类公开端口接入分组引擎 | `config/collab-simulator.json` | [仿真组开工](collab/simulator/README.md) |
-| **系统集成组** | OM/RC、A2A、权限目录、方案校验、唯一写入、五指标核验与发版合入 | `config/components.json` | [联调与评分 docs/JOINT_OPTIMIZATION.md](docs/JOINT_OPTIMIZATION.md) |
+| **技能组** | 逐项诊断失保业务，在原带宽、QoS 和写权限下求解路径，对照读回和业务结果 | `config/collab-rules.json` | [业务诊断与调度规则](collab/rules/README.md) |
+| **模型组** | 根据已送达观测选择合法工具，记录策略版本，比较两种规模上的效果 | `config/collab-selector.json` | [模型选策与采样](collab/model/README.md) |
+| **知识库组** | 维护版本化技术知识、来源和适用条件，整理可复核的评审证据 | `config/collab-rules-knowledge.json` | [只读检索与知识版本](collab/knowledge/README.md) |
 
-> **⚠️ 关于“可替换”的客观边界**
+**系统集成与部署**维护 OM/RC、A2A、设备下发与读回，并负责双规模核验与发布。分组后端保留[仿真兼容接口](collab/simulator/README.md)和 `config/collab-simulator.json`。赛事环境使用[官方 HTTP 工单入口](docs/OFFICIAL_HTTP.md)。[联调与对照方法](docs/JOINT_OPTIMIZATION.md)
+
+> **组件配置与模型动作目录**
 >
-> 只要遵循本组接口契约，即可在启动时通过配置（`--components config/xxx.json`）替换组件，无需改动主控和评测链路。新算法可先用固定工具 ID（如 `--policy X`）独立验证收益；若希望已训练的模型学会调用新工具，则需登记新目录版本与模型映射，并配合重新训练验证。
+> 分组后端在启动时按 `--components` 加载配置。新规则可先用固定工具做同条件对照。需要模型选择新工具时，先登记目录版本、动作语义和模型映射，再用真实工单核验下发与读回。
 
 ---
 
@@ -62,11 +62,11 @@ python run.py verify runs/first --report runs/first-check.json
 - **本仓默认配置**：对应官方场景 `data/scenarios/sce20261012-conf01/sce03/`、默认脚本 **`01`**（3 条授权业务、固定工具 `I`、残余准入）；默认参考权重为 **`v372（动作映射 A–L）`**。全量业务可加 `--services all`，更多参数见 `python run.py run --help`。
 - **训练与采样入口**：20 / 100 节点统一通过 `episode.py sample` 与 `episode.py evaluate` 采样工单轨迹并获取 `U / W` 评价，模型组可自由接入自家训练器（详见 [collab/model/README.md](collab/model/README.md)）；本仓同时内置 `train.py step` / `train.py restore` 在线 PPO 参考入口（面向 `v374` 与脚本 `04/05`，详见 [docs/MODEL.md](docs/MODEL.md)）。
 - **工单经验**：支持从已核验工单显式采集并冻结经验，在后续工单中按配置开启或关闭对比（默认关闭），详见 [工单经验采集与使用指南](docs/EXPERIENCE.md)。
-- **官方 HTTP 后端（T146.5 扩展）**：默认 `run.py run` 继续走本地分组仿真（`--backend packet`）保持四组兼容；通过 `--backend official` 可接入赛事官方 Docker HTTP 环境，现已包含五项官方强技能（`A / I / T / R1 / R2`）、容量诊断 `U`、百节点慢确认/乱序游标修复、只读知识 `K051–K053`。五动作 1.5B 使用 `--policy model --official-dynamic-tools`，启动参数和分词器要求见 [官方 HTTP 工单与复验](docs/OFFICIAL_HTTP.md)。
+- **官方 HTTP 后端（T146.5）**。默认 `run.py run` 使用分组仿真（`--backend packet`）。`--backend official` 接入赛事 Docker HTTP 服务，提供五项官方技能（`A / I / T / R1 / R2`）、只读容量诊断 `U` 和 `K051–K053` 诊断知识，并处理慢确认及乱序事件。五动作模型需显式启用 `--policy model --official-dynamic-tools` 并提供匹配的分词器。[启动与复验](docs/OFFICIAL_HTTP.md)
 - **源码单测**：运行 `python -B -m unittest discover -s tests`。
 
 **进阶用法按需查阅**（不在首页堆命令）：
-- 切换各组插件、跑独立规则 `M` 或对比五项指标 → [docs/JOINT_OPTIMIZATION.md](docs/JOINT_OPTIMIZATION.md)
+- 切换组件、运行独立规则 `M`、对比五项指标 → [联合优化指南](docs/JOINT_OPTIMIZATION.md)
 - 跑冻结模型、CPU 动态 INT8 或在线 PPO 恢复 → [docs/MODEL.md](docs/MODEL.md)
 - 导出真实组件 I/O 样例（`run.py examples`）与严格依赖溯源（`--strict-source`） → [docs/PROVENANCE.md](docs/PROVENANCE.md)
 - 对接赛事官方 Docker HTTP 接口、五项强技能、动态菜单与离线复验 → [docs/OFFICIAL_HTTP.md](docs/OFFICIAL_HTTP.md)
@@ -78,12 +78,12 @@ python run.py verify runs/first --report runs/first-check.json
 
 ```text
 ├── run.py / episode.py / train.py / experience.py  # 运行核验、采样评价、参考训练与经验采集入口
-├── collab/                         # 四组黑盒开工包（精简契约、合成样例与离线自测 check.py）
+├── collab/                         # 三组开工手册、仿真兼容接口及四项组件自测
 ├── config/                         # 默认组件清单 (components.json) 及各组替换示例配置
 ├── src/                            # OM/RC、A2A、唯一设备执行、逐跳读回与各组件适配器实现
 ├── simulator/                      # 分组网络仿真引擎 resnet_py 源码
 ├── knowledge/                      # 版本化技术知识、计算公式与经验采集/冻结模块
-├── docs/                           # 架构图、交互流程演示页及四组详细接口文档
+├── docs/                           # 架构图、工单演示和组件接口说明
 └── tests/                          # 源码与契约回归测试
 ```
 

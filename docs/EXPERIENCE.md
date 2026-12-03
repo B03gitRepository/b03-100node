@@ -14,7 +14,7 @@
 # 1. 运行经验流水线专项单元测试（仅需标准库，无需赛事数据）
 python -B -m unittest discover -s tests -p test_fact_pipeline.py -v
 
-# 2. 运行带版本化搜索预算的规则组离线自测（并测试导出独立自测包）
+# 2. 运行带版本化搜索预算的技能组规则自测，并检查导出的独立自测包
 python -I -B collab/rules/check.py --edition budget-v1
 python -I -B collab/rules/check.py --edition budget-v1 --export-kit ./budget-kit
 python -I -B ./budget-kit/collab/rules/check.py --edition budget-v1
@@ -94,11 +94,11 @@ python run.py verify runs/off --components ./frozen-kit/off.json --strict-source
 
 ---
 
-## 四、四组联调说明
+## 四、工单经验如何联调
 
 - **模型组**：可在同目录下替换 `choose` 适配器，读取经 OM/RC 投递且落在合法目录内的经验建议；默认配置不受影响。
-- **规则组**：通过 `solve_action` 接收针对目标 `X` 的有界搜索预算；主控校验器仍独立核查原带宽、五项 QoS 与写权限边界。若规则插件更新并参与经验选策，来源绑定步骤见 [docs/KNOWLEDGE.md](KNOWLEDGE.md#规则插件更新后如何使用训练经验)。
+- **技能组**：通过 `solve_action` 接收针对目标 `X` 的有界搜索预算；主控校验器仍独立核查原带宽、五项 QoS 与写权限边界。若规则插件更新并参与经验选策，来源绑定步骤见 [docs/KNOWLEDGE.md](KNOWLEDGE.md#规则插件更新后如何使用训练经验)。
 - **知识库组**：可独立重建、导出或替换冻结经验版，并通过 `experience.py check` 验证部署包完整性。
-- **仿真组**：继续沿用锁定分组引擎、版本化设备动作与逐跳 OM 读回，无需额外适配。
+- **系统集成与部署**使用锁定的分组引擎核对设备生效、OM 读回与业务计量。
 
-更多四组协作入口见 [四组协作入口](COLLABORATION_zh.md)。
+三组的交付物和联调步骤见[协作交接说明](COLLABORATION_zh.md)。

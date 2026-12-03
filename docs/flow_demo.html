@@ -66,9 +66,10 @@ main{max-width:1680px;margin:auto;padding:14px 24px 18px}
 .sub-btn{width:100%;padding:10px 14px;background:#132e44;border-color:#3a6481;color:#d6f1ff;font-size:13px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 .team-mini{border-top:1px solid #264156;padding-top:12px;margin-top:auto}
 .team-mini h3{font-size:12px;color:#93bfd6;margin:0 0 8px;font-weight:600}
-.team-chips{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.team-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .team-chips button{font-size:11.5px;padding:7px 8px;text-align:left;background:#0e2336;border-color:#2c4a62;color:#cfe7f7}
 .team-chips button small{display:block;font-size:10px;color:#87a9c2;margin-top:2px}
+.team-support{display:block;width:100%;margin-top:7px;padding:6px 8px;text-align:left;font-size:11.5px;background:#0e2336;border-color:#2c4a62;color:#cfe7f7}
 
 /* Run Console */
 .console{display:flex;flex-direction:column;height:100%;min-height:0}
@@ -141,12 +142,12 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
 <header class="topbar">
   <div class="brand">
     <span class="brandmark">B03</span>
-    <span>通信网络资源管控系统<small>双智能体协同 · 四组可插拔架构</small></span>
+    <span>通信网络资源管控系统<small>双智能体协同 · 分组工单演示</small></span>
   </div>
   <nav class="top-nav" aria-label="视图切换">
     <button id="nav-overview" class="current">系统全景</button>
     <button id="nav-flow">单工单流程演示</button>
-    <button id="nav-teams">四组改哪里</button>
+    <button id="nav-teams">三组分工</button>
   </nav>
 </header>
 
@@ -196,15 +197,15 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
         </div>
         <p>在分组仿真里，<strong>所有策略（固定规则或模型）走完全同一套闭环</strong>：OM 读观测鉴权开单 → A2A 交接 RC → 查知识/模型/规则生成方案 → 关口校验 → 唯一执行器下发与逐跳读回 → OM 复核签收。</p>
         <button id="btn-start-flow" class="launch-btn"><span>开始流程演示（12 步）</span><span>→</span></button>
-        <button id="btn-start-teams" class="sub-btn"><span>先看四组分别改哪里</span><span>→</span></button>
+        <button id="btn-start-teams" class="sub-btn"><span>查看三组分工与集成接口</span><span>→</span></button>
         <div class="team-mini">
-          <h3>点击直达四个可替换组件</h3>
-          <div class="team-chips">
-            <button data-open="model">模型组<small>docs/MODEL.md</small></button>
-            <button data-open="solver">规则组<small>docs/RULES.md</small></button>
-            <button data-open="knowledge">知识库组<small>docs/KNOWLEDGE.md</small></button>
-            <button data-open="environment">仿真组<small>docs/SIMULATOR.md</small></button>
+          <h3>三个研发组</h3>
+          <div class="team-chips" aria-label="三个研发组的组件入口">
+            <button data-open="solver">技能组<small>诊断与规则</small></button>
+            <button data-open="model">模型组<small>工具选择</small></button>
+            <button data-open="knowledge">知识库组<small>检索与证据</small></button>
           </div>
+          <button class="team-support" data-open="environment">系统集成与部署 · 仿真兼容接口</button>
         </div>
       </div>
 
@@ -213,7 +214,7 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
           <label for="mode-select">演示场景</label>
           <select id="mode-select">
             <option value="normal">1. 正常闭环（从事件到签收）</option>
-            <option value="teams">2. 四组热替换视角（各组改哪里）</option>
+            <option value="teams">2. 三组分工与集成接口</option>
             <option value="stale">3. 校验退回后重算（状态过期）</option>
             <option value="readback">4. 读回未确认（幂等保护）</option>
           </select>
@@ -281,15 +282,15 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
     },
     model: {
       name:'轻量化模型引擎', sub:'冻结模型 / CPU INT8 / 在线 PPO', detail:'在合法目录内选工具 · 独立上下文', color:'purple', pos:[235,342,260],
-      owner:'模型组（可热替换）', replaceable:true, badge:'可替换 · 模型组',
+      owner:'模型组', replaceable:true, badge:'可替换 · 模型组',
       summary:'接收 RC 送达的结构化观测，在当前工单授权的合法工具目录（如 A–C 或 A–L）中选择动作，返回 tool_id 与 policyVersion。',
       inputs:['b03.packet.rc-choice.v1 结构化观测','当前工单授权的 legalActions 目录'],
       outputs:['合法工具编号 tool_id 与 policyVersion','在线训练时额外返回真实行为概率与可恢复 checkpoint'],
       files:'docs/MODEL.md · config/example-model.json · config/int8-model.json · config/packet-ppo.json'
     },
     knowledge: {
-      name:'通信知识与规则库', sub:'版本化技术知识 · K044 准入查询', detail:'只读检索 · 带来源与适用条件', color:'purple', pos:[235,582,260],
-      owner:'知识库组（可热替换）', replaceable:true, badge:'可替换 · 知识库组',
+      name:'通信技术知识库', sub:'版本化技术知识 · K044 准入查询', detail:'只读检索 · 带来源与适用条件', color:'purple', pos:[235,582,260],
+      owner:'知识库组', replaceable:true, badge:'可替换 · 知识库组',
       summary:'提供只读、带版本的技术知识条目（如 K044 准入检查、K045 时钟口径）。不改写原始 QoS 或写权限，所有查询结果随工单留痕。',
       inputs:['按条目 ID（如 K044）或主题（topic）发起的只读查询','带版本的 b03.knowledge.v1 JSON 知识库'],
       outputs:['匹配条目列表、来源文件与适用条件','供 RC 准入复核与校验器引用的结构化依据'],
@@ -313,8 +314,8 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
     },
     solver: {
       name:'调度规则与求解器', sub:'A–L / 自定义 M 联合路由求解', detail:'纯数值计算 · 无设备写权限', color:'purple', pos:[1165,340,260],
-      owner:'规则组（可热替换）', replaceable:true, badge:'可替换 · 规则组',
-      summary:'确定性数值求解组件。实现 enumerate_actions 和 solve_action，在授权可写范围内计算业务路径与带宽分配，本身无权操作设备。',
+      owner:'技能组', replaceable:true, badge:'可替换 · 技能组',
+      summary:'技能组按业务诊断失保原因，在同一授权和 QoS 条件下试算路径，并用设备读回核对效果。此组件实现 enumerate_actions 和 solve_action，设备写入由执行器完成。',
       inputs:['授权快照、业务原 QoS 要求、可写范围与搜索预算','选定的工具编号（内置 A–L 或自定义纯规则 M）'],
       outputs:['覆盖全部业务的候选配置 target 与搜索审计 audit','无解时返回明确原因，绝不越权改写保护业务'],
       files:'docs/RULES.md · config/example-rules.json · config/branch-rules.json · src/branch_rules.py'
@@ -344,8 +345,8 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
       files:'docs/ASSETS.md（通过环境变量 B03_DATA 指定，暂不上传 GitHub）'
     },
     environment: {
-      name:'分组网络仿真环境', sub:'resnet_py 1.1.0 · 纳秒时钟与队列', detail:'真实观测与物理设备生效反馈', color:'cyan', pos:[820,882,580],
-      owner:'仿真组（可热替换）', replaceable:true, badge:'可替换 · 仿真组',
+      name:'分组网络仿真环境', sub:'锁定分组引擎 · 纳秒时钟与队列', detail:'按实际到达记录观测与设备生效', color:'cyan', pos:[820,882,580],
+      owner:'系统集成与部署', replaceable:true, badge:'集成 · 仿真接口',
       summary:'基于 SimPy 纳秒时钟的分组级网络仿真引擎。上报、配置指令与读回都真实经过网络队列与丢包，提供不可篡改的底层反馈。',
       inputs:['初始场景拓扑、业务与事件脚本','唯一执行器提交的合法配置指令与读回查询'],
       outputs:['按实际到达时刻标定的网络观测上报','指令 ACK、物理生效状态、逐跳读回与业务分组统计'],
@@ -410,7 +411,7 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
         ledger:{auth:'已签发 WO-DEMO', cfg:'知识核对完成', qos:'待处置'} },
       { phase:'6 / 路径求解', edge:'rc-solver', rev:false, title:'调度规则求解器计算具体路径与带宽',
         desc:'RC 将选定的工具号、授权可写集合与快照交给规则求解器。求解器是纯数值计算模块（无设备写权限），算出将业务 B 迁至备用路径 P2 的候选方案与搜索审计。',
-        code:'规则组替换入口：docs/RULES.md · config/branch-rules.json',
+        code:'技能组规则接口 · docs/RULES.md · config/branch-rules.json',
         ledger:{auth:'已签发 WO-DEMO', cfg:'候选方案就绪', qos:'待处置'} },
       { phase:'7 / 提交校验', edge:'rc-guard', rev:false, title:'RC 向方案校验关口提交执行申请',
         desc:'候选方案不直接下发设备。RC 带着工单授权、方案编号与基准状态版本 S1 向校验关口提出申请，同时校验器独立加载硬约束与当前最新状态。',
@@ -437,30 +438,30 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
         ledger:{auth:'OM 已签收', cfg:'已封存归档', qos:'核验通过'} }
     ],
     teams: [
-      { phase:'组件 1 / 4', nodes:['model'], edge:'rc-model', rev:false, title:'模型组：换模型 / 量化 / 联训',
+      { phase:'研发组 1 / 3', nodes:['model'], edge:'rc-model', rev:false, title:'模型组选择合法工具',
         desc:'只实现 build_model(...) 返回带 choose(observation) 的对象。接收到达 RC 的观测，返回合法 tool_id 和 policyVersion。支持冻结推理、CPU 动态 INT8 与在线 PPO 恢复。',
-        proof:'注意：已训练权重只认识训练时见过的工具语义；若规则组新增了新工具，需配合登记新目录并补训对齐。',
+        proof:'技能组提出新工具时，先登记目录版本及模型映射，再在相同工况下核验真实选择和业务效果。',
         code:'文档：docs/MODEL.md\n示例配置：config/example-model.json · config/int8-model.json',
         ledger:{auth:'无需改动', cfg:'无需改动', qos:'同口径复算'} },
-      { phase:'组件 2 / 4', nodes:['solver'], edge:'rc-solver', rev:false, title:'规则组：换路径与共享容量求解算法',
+      { phase:'研发组 2 / 3', nodes:['solver'], edge:'rc-solver', rev:false, title:'技能组诊断业务失保并优化规则',
         desc:'实现 build_rules(...) 提供 enumerate_actions 与 solve_action，在授权范围内输出候选路径与搜索审计。可先用固定工具（如 --policy M）独立验证收益，再决定是否让模型学习新动作。',
-        proof:'控制器会自动运行独立校验、开局准入、唯一写入与逐跳读回，规则组专注算法本身即可。',
+        proof:'按业务记录受限链路、写权限和可行路径，再对照设备读回与保障时间。执行器统一下发配置。',
         code:'文档：docs/RULES.md\n示例配置：config/example-rules.json · config/branch-rules.json',
         ledger:{auth:'由主控校验', cfg:'由主控下发', qos:'同口径复算'} },
-      { phase:'组件 3 / 4', nodes:['knowledge'], edge:'rc-knowledge', rev:false, title:'知识库组：维护版本化知识与检索器',
+      { phase:'研发组 3 / 3', nodes:['knowledge'], edge:'rc-knowledge', rev:false, title:'知识库组维护条目与检索证据',
         desc:'发布 b03.knowledge.v1 JSON 知识版次，或实现 build_knowledge(...) 提供 lookup(identifier=..., topic=...) 检索器。每次查询的 ID、来源与命中结果都会被 verify 严格核验。',
         proof:'技术知识是只读参考与准入校验依据，不会越权修改原始业务 QoS 或实时写权限。',
         code:'文档：docs/KNOWLEDGE.md\n示例配置：config/knowledge-v2.json · config/example-knowledge.json',
         ledger:{auth:'只读留痕', cfg:'不越权写设备', qos:'同口径复算'} },
-      { phase:'组件 4 / 4', nodes:['environment'], edge:'executor-environment', rev:true, title:'仿真组：换仿真适配器或兼容引擎',
-        desc:'遵循 b03.packet-simulator.v1 契约，实现 build(settings) 返回兼容 Simulation 子类（如事件触发的本地端口快报 example_simulator.py）。引擎改动通过 engineLock 做逐字节 SHA-256 锁定。',
+      { phase:'集成支持 / 仿真兼容', nodes:['environment'], edge:'executor-environment', rev:true, title:'系统集成核验仿真兼容接口',
+        desc:'系统集成沿用锁定的分组引擎，通过事件、观测、设备和计量四类回调复核兼容性。接入赛事服务时使用官方 HTTP 工单入口。',
         proof:'上报时刻、网络排队与设备读回都真实计入仿真时钟，方便把“感知变快”与“策略变优”分开衡量。',
-        code:'文档：docs/SIMULATOR.md\n示例配置：config/example-simulator.json',
+        code:'分组接口 · collab/simulator/README.md · config/collab-simulator.json\n官方联调 · docs/OFFICIAL_HTTP.md',
         ledger:{auth:'保持契约', cfg:'真实队列读回', qos:'时钟分离计量'} },
-      { phase:'总装与评测', nodes:['om','rc','guard','executor','evaluation'], edge:'om-evaluation', rev:false, title:'系统集成组：守住闭环与公平对照',
+      { phase:'集成支持 / 联调与发布', nodes:['om','rc','guard','executor','evaluation'], edge:'om-evaluation', rev:false, title:'系统集成与部署核对两种规模的工单',
         desc:'维护 OM/RC、A2A 通信、权限与动作目录、方案校验、唯一执行器与 run.py verify 核验器。各组提 PR 时每次尽量只换 1 个组件，附上配置差异、复现命令和同条件 verify 对照表即可合入。',
         code:'默认清单：config/components.json · 协作说明：docs/COLLABORATION_zh.md',
-        terminal:'四组接口边界清晰 · 每次对比只换 1 个组件', tone:'ok',
+        terminal:'同条件对照 · 每次比较只换一个组件', tone:'ok',
         ledger:{auth:'统一契约', cfg:'统一执行读回', qos:'统一五指标核验'} }
     ],
     stale: [
@@ -730,7 +731,7 @@ footer .right-ctl{margin-left:auto;font-size:11.5px;padding:4px 10px;background:
     document.getElementById('nav-overview').classList.toggle('current', !isRun);
     document.getElementById('nav-flow').classList.toggle('current', isRun && state.mode !== 'teams');
     document.getElementById('nav-teams').classList.toggle('current', isRun && state.mode === 'teams');
-    document.getElementById('stage-title').textContent = isRun ? (state.mode==='teams' ? '四组可替换组件定位' : '单工单闭环演进') : '系统全景';
+    document.getElementById('stage-title').textContent = isRun ? (state.mode==='teams' ? '三组分工与集成接口' : '单工单闭环演进') : '系统全景';
 
     if (isRun) {
       const list = SCENARIOS[state.mode];
