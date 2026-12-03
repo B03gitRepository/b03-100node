@@ -62,12 +62,14 @@ python run.py verify runs/first --report runs/first-check.json
 - **本仓默认配置**：对应官方场景 `data/scenarios/sce20261012-conf01/sce03/`、默认脚本 **`01`**（3 条授权业务、固定工具 `I`、残余准入）；默认参考权重为 **`v372（动作映射 A–L）`**。全量业务可加 `--services all`，更多参数见 `python run.py run --help`。
 - **训练与采样入口**：20 / 100 节点统一通过 `episode.py sample` 与 `episode.py evaluate` 采样工单轨迹并获取 `U / W` 评价，模型组可自由接入自家训练器（详见 [collab/model/README.md](collab/model/README.md)）；本仓同时内置 `train.py step` / `train.py restore` 在线 PPO 参考入口（面向 `v374` 与脚本 `04/05`，详见 [docs/MODEL.md](docs/MODEL.md)）。
 - **工单经验**：支持从已核验工单显式采集并冻结经验，在后续工单中按配置开启或关闭对比（默认关闭），详见 [工单经验采集与使用指南](docs/EXPERIENCE.md)。
+- **官方 HTTP 后端（可选）**：默认 `run.py run` 继续走本地分组仿真（`--backend packet`）保持四组无缝兼容；如需对接官方 Docker 仿真环境运行工单或采集只读观测（`--backend official` / `official-observe`），详见 [官方 HTTP 工单与复验](docs/OFFICIAL_HTTP.md)。
 - **源码单测**：运行 `python -B -m unittest discover -s tests`。
 
 **进阶用法按需查阅**（不在首页堆命令）：
 - 切换各组插件、跑独立规则 `M` 或对比五项指标 → [docs/JOINT_OPTIMIZATION.md](docs/JOINT_OPTIMIZATION.md)
 - 跑冻结模型、CPU 动态 INT8 或在线 PPO 恢复 → [docs/MODEL.md](docs/MODEL.md)
 - 导出真实组件 I/O 样例（`run.py examples`）与严格依赖溯源（`--strict-source`） → [docs/PROVENANCE.md](docs/PROVENANCE.md)
+- 对接赛事官方 Docker HTTP 接口、断点恢复与离线复验 → [docs/OFFICIAL_HTTP.md](docs/OFFICIAL_HTTP.md)
 - 查看当前验收实测数据与已知边界 → [docs/RELEASE_RESULTS.md](docs/RELEASE_RESULTS.md)
 
 ---
