@@ -7,12 +7,13 @@ from urllib.request import Request, build_opener
 
 from frozen_policy import canonical, model_instructions, policy_observation
 from official_journal import digest
+from official_projection import input_limit, project
 from official_sim_status import NoRedirect
 
-PIN = Path(__file__).resolve().parents[1] / "config" / "official-model.json"
+PIN = Path(__file__).resolve().parents[1] / "config" / "official-model-v18.json"
 
 
-def observation(snapshot, authority, evidence, config, actions):
+def observation(snapshot, authority, evidence, config, actions, *, fast_tables=False):
     writable = set(authority["executableServiceIds"])
     protected = set(authority["protectedServiceIds"])
     state = {"now_ns": round(snapshot["observedAtSec"] * 1e9), "links": {}, "services": {}, "confirmed": {}}
@@ -35,11 +36,29 @@ def observation(snapshot, authority, evidence, config, actions):
         diagnosis["services"][sid] = {"authorized": sid in writable, "protected": sid in protected,
                                        "status": evidence["health"][sid]}
     return policy_observation(state, snapshot, {"reported_wire_bps": evidence["occupied"]},
-                              diagnosis, config, actions)
+                              diagnosis, config, actions, fast_tables=fast_tables)
+
+
+def build_messages(snapshot, authority, evidence, config, catalog, pin, *, compact):
+    labels = pin["symbols"]
+    allowed = [a for a in catalog if a["id"] in labels and labels[a["id"]]["tool"] == a["tool"]]
+    if not allowed:
+        raise ValueError("该检查点与合法目录没有语义一致的工具")
+    projection = None
+    if compact:
+        view, projection = project(snapshot, authority, evidence, config)
+        obs = observation(view, authority, evidence, config, allowed, fast_tables=True)
+        obs["viewScope"] = {"services": "all writable", "edges": "current and bounded alternative routes",
+                            "heldWireBps": "all confirmed services", "fullState": snapshot["stateVersion"]}
+    else:
+        obs = observation(snapshot, authority, evidence, config, allowed)
+    messages = [{"role": "system", "content": model_instructions(pin)},
+                {"role": "user", "content": canonical(obs)}]
+    return allowed, messages, projection
 
 
 class GatewayChoice:
-    def __init__(self, base_url, api_key, *, pin=PIN):
+    def __init__(self, base_url, api_key, *, pin=PIN, compact=False):
         base = urlsplit(base_url)
         if (base.scheme not in ("http", "https") or not base.hostname or base.username or base.password
                 or base.query or base.fragment or base.path.rstrip("/") not in ("", "/v1")):
@@ -49,30 +68,38 @@ class GatewayChoice:
         self.url = f"{base.scheme}://{base.netloc}/v1/chat/completions"
         self.headers = {"Authorization": "Bearer " + api_key, "Content-Type": "application/json",
                         "X-Agent-Id": "b03-rc"}
+        self.compact = compact
         self.pin = json.loads(Path(pin).read_bytes())
         self.opener = build_opener(NoRedirect)
 
+    def post(self, body, *, timeout):
+        req = Request(self.url, data=json.dumps(body, allow_nan=False).encode(), headers=self.headers)
+        with self.opener.open(req, timeout=timeout) as response:
+            return json.load(response)
+
     def select(self, snapshot, authority, evidence, config, catalog):
+        allowed, messages, projection = build_messages(snapshot, authority, evidence, config, catalog,
+                                                      self.pin, compact=self.compact)
         labels = self.pin["symbols"]
-        allowed = [a for a in catalog if a["id"] in labels and labels[a["id"]]["tool"] == a["tool"]]
-        if not allowed:
-            raise ValueError("该检查点与合法目录没有语义一致的工具")
-        obs = observation(snapshot, authority, evidence, config, allowed)
-        messages = [{"role": "system", "content": model_instructions(self.pin)},
-                    {"role": "user", "content": canonical(obs)}]
+        window = None
+        if self.compact:
+            tokenizer = json.loads((PIN.parent / "model.json").read_bytes())["tokenizerSha256"]["tokenizer.json"]
+            window = input_limit(messages, self.pin["tokenLimit"], tokenizer)
         body = {"model": self.pin["model"], "messages": messages, "temperature": 0, "max_tokens": 1,
                 "logit_bias": {str(labels[a["id"]]["token"]): 100 for a in allowed}, "stream": False}
-        req = Request(self.url, data=json.dumps(body, allow_nan=False).encode(), headers=self.headers)
         started = time.monotonic_ns()
-        with self.opener.open(req, timeout=60) as response:
-            out = json.load(response)
+        out = self.post(body, timeout=60)
         text = out["choices"][0]["message"]["content"]
         if text not in {a["id"] for a in allowed}:
             raise ValueError("网关返回了训练映射和本单合法目录之外的动作")
         tokens = out.get("usage", {}).get("prompt_tokens")
         if type(tokens) is not int or tokens < 1 or tokens > self.pin["tokenLimit"]:
             raise ValueError("模型输入 token 数缺失或超过冻结版本上限")
-        return text, {"method": "gateway", "modelCalled": True, "selected": text, "model": out.get("model"),
+        if window and (tokens + 1 > window["inputAndOutputAtMost"]
+                       or "inputTokens" in window and tokens != window["inputTokens"]):
+            raise ValueError("网关报告的 token 数与冻结分词边界不符")
+        details = {} if projection is None else {"projection": projection, "inputWindow": window}
+        return text, {**details, "method": "gateway", "modelCalled": True, "selected": text, "model": out.get("model"),
                       "policyVersion": self.pin["policyVersion"], "weightsSha256": self.pin["weightsSha256"],
                       "completionId": out["id"], "usage": out["usage"], "legal": [a["id"] for a in allowed],
                       "inputSha256": digest(messages), "inputMessages": messages,

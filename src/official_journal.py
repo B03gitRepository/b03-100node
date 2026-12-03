@@ -42,10 +42,56 @@ class Journal:
                 raise ValueError("回执目录已经属于另一实例")
             self.db.execute("INSERT OR IGNORE INTO metadata VALUES('identity',?)", (encode(identity),))
         self.instance = identity["instance"]
+        self.last_complete_poll = None
+
+    def note_poll(self, complete):
+        with self.lock:
+            self.last_complete_poll = time.monotonic() if complete else None
+
+    def recent_complete_poll(self):
+        with self.lock:
+            return self.last_complete_poll is not None and time.monotonic() - self.last_complete_poll <= 10
 
     def record(self, row):
         with self.lock, self.db:
             self.db.execute("INSERT INTO calls(record) VALUES(?)", (encode(row),))
+
+    def last_call_ordinal(self):
+        with self.lock:
+            return self.db.execute("SELECT coalesce(max(ordinal), 0) FROM calls").fetchone()[0]
+
+    def bound_reads(self, after, detail, path):
+        return {"afterCall": after, "throughCall": self.last_call_ordinal(),
+                "detailSha256": digest(detail), "pathSha256": digest(path)}
+
+    def request_at_dispatch(self, sid, body):
+        """从早期工单的原始提案找回请求约束。"""
+        with self.lock:
+            for (raw,) in self.db.execute("SELECT receipt FROM orders ORDER BY rowid DESC"):
+                receipt = json.loads(raw)
+                for action in receipt["actions"]:
+                    if action.get("service") == sid and action.get("body") == body:
+                        snap = action.get("admissionSnapshot", receipt["snapshot"])
+                        return snap["requests"].get(sid)
+        return None
+
+    def recorded_acceptance(self, sid, body):
+        """恢复在 HTTP 回包已落盘、写入状态尚未来得及更新时中断的原请求。"""
+        from urllib.parse import quote
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT record FROM calls WHERE json_extract(record,'$.operation')=? ORDER BY ordinal",
+                (body["requestId"],))
+            for (raw,) in rows:
+                call = json.loads(raw)
+                reply = call.get("reply") or {}
+                data = reply.get("data") or {}
+                if (call.get("method") == "POST" and call.get("agent") == "b03-rc"
+                        and call.get("resource") == "/services/" + quote(sid, safe="") + "/path"
+                        and call.get("body") == body and reply.get("code") == 0
+                        and type(reply.get("tsUs")) is int and isinstance(data, dict) and data.get("result") == "accepted" and data.get("pathId")):
+                    return reply
+        return None
 
     def opening_roster(self, observed):
         with self.lock, self.db:
@@ -82,6 +128,14 @@ class Journal:
     def order(self, work_id, receipt):
         with self.lock, self.db:
             self.db.execute("INSERT OR REPLACE INTO orders VALUES(?,?)", (work_id, encode(receipt)))
+            if receipt.get("afterReadbackSettlements"):
+                from official_followup import settle
+                settle(self.db, work_id, receipt["afterReadbackSettlements"])
+
+    def confirmed_followups(self):
+        from official_followup import ready
+        with self.lock:
+            return ready(self.db)
 
     def prior_path(self, operation):
         with self.lock:
@@ -141,24 +195,32 @@ def poll_page(client, journal, *, limit=100, max_limit=6400):
     while True:
         reply = client.get(f"/events?sinceTsUs={since}&limit={limit}")
         if reply["code"] != 0:
+            journal.note_poll(False)
             return reply["code"]
         data = reply["data"]
         events = data["events"]
         next_cursor = data["nextSinceTsUs"]
         if not isinstance(events, list) or type(next_cursor) is not int:
             raise ValueError("事件页缺少列表或整数游标")
-        if any(type(e.get("tsUs")) is not int or e["tsUs"] > next_cursor for e in events):
+        stamps = [e.get("tsUs") for e in events]
+        if any(type(stamp) is not int for stamp in stamps):
+            raise ValueError("事件缺少整数微秒时刻")
+        # 官方按产生顺序返回；并行产生的事件时钟可能交错，末条时刻可低于页内最大值。
+        if stamps and max(stamps) > next_cursor and stamps[-1] != next_cursor:
             raise ValueError("事件时刻与服务端游标不符")
         if saturated is not None and len(events) <= len(saturated) and [digest(e) for e in events] == saturated:
             raise RuntimeError("同刻事件页被固定上限截断，保留原游标以便重试")
         if not events:
             journal.store_page([], max(cursor, next_cursor))
+            journal.note_poll(True)
             return 0
         if len(events) >= limit:
-            end = max(e["tsUs"] for e in events)
-            earlier = [e for e in events if e["tsUs"] < end]
-            if earlier and max(e["tsUs"] for e in earlier) > cursor:
-                journal.store_page(earlier, max(e["tsUs"] for e in earlier))
+            journal.note_poll(False)
+            # 先完整保存已送达的事件，游标只推进到官方续页位置之前的时刻。
+            # 边界上的同刻事件和乱序尾部可以重读，日志按内容身份去重。
+            earlier = [stamp for stamp in stamps if stamp < next_cursor]
+            if earlier and max(earlier) > cursor:
+                journal.store_page(events, max(earlier))
                 return 0
             if limit >= max_limit:
                 raise RuntimeError("同一微秒的事件超过可证明完整的单页长度")
@@ -166,4 +228,5 @@ def poll_page(client, journal, *, limit=100, max_limit=6400):
             limit = min(2 * limit, max_limit)
             continue
         journal.store_page(events, max(cursor, next_cursor))
+        journal.note_poll(True)
         return 0

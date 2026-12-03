@@ -3,6 +3,7 @@ import time
 
 from b03.solver import assess, path_errors, usable
 from official_journal import digest
+from official_route_skills import FIXED_NATIVE_SKILLS, OfficialRoutingSkills, RELIEF_RULES, T_VERSION, fixed_native_result, observe_skills
 from official_snapshot import segment_ids
 from strong_tools import default_authority, enumerate_actions, solve_action
 
@@ -12,7 +13,7 @@ CONFIG = {"path_limit": 4, "path_expansion_budget": 2000, "search_budget": 2000,
 
 def diagnose(data):
     s = data["snapshot"]
-    backend_readonly = {sid for sid, req in s["requests"].items() if req.get("category") != "test"}
+    backend_readonly = {sid for sid, req in s["requests"].items() if req.get("category") != "test" or req.get("observedStatus") == "failed"}
     config = dict(CONFIG, protected_service_ids=sorted(set(data["protected"]) | backend_readonly))
     auth = default_authority(s, config)
     auth["executableServiceIds"] = sorted(set(auth["executableServiceIds"]) & set(data["permitted"]))
@@ -20,25 +21,70 @@ def diagnose(data):
     facts = {"health": {sid: "satisfied" if item["satisfied"] else "unsatisfied"
                         for sid, item in measured["services"].items()},
              "occupied": measured["linkLoadsBps"]}
+    for sid, req in s["requests"].items():
+        if req.get("observedStatus") == "failed":
+            facts["health"][sid] = "reported_failed"
     return {"snapshotId": s["stateVersion"], "config": config, "authority": auth, "evidence": facts,
             "evidenceSha256": digest(data["observationTimes"]), "trigger": data["trigger"]}
 
 
 class OfficialRoles:
-    def __init__(self, policy, gateway=None, *, retained=False):
+    def __init__(self, policy, gateway=None, *, retained=False, skills="off", experience=None, experience_tools=None, dynamic=None):
         self.policy = policy
         self.gateway = gateway
+        self.dynamic = dynamic
         self.retained = retained
+        if skills not in ("off", "diagnose", "recover", *RELIEF_RULES):
+            raise ValueError("未知的官方规则组合")
+        if skills == "recover" and policy not in ("I", "T"):
+            raise ValueError("I→T 组合使用固定 I，独立备路修复使用固定 T")
+        if policy in FIXED_NATIVE_SKILLS and skills not in ("off", "diagnose") and not (policy == "T" and skills == "recover"):
+            raise ValueError("独立技能需要单独运行，组合规则另选固定 I")
+        self.skills = skills
+        self.routing = OfficialRoutingSkills() if skills == "recover" or policy == "T" else None
         self.rule_context = {}
+        self.experience = experience
+        self.experience_tools = experience_tools
 
     def handle(self, envelope):
         payload = envelope["payload"]
         if envelope["kind"] == "observe":
-            return diagnose(payload)
+            result = diagnose(payload)
+            if self.skills != "off" or self.policy == "T" or "selectionEvidence" in payload:
+                result["capacityU"] = observe_skills(payload, result)
+            if "selectionEvidence" in payload:
+                from official_choice_evidence import restrict
+                result["selectionEvidence"] = restrict(payload["selectionEvidence"],result["authority"],payload["observationTimes"])
+            if "knowledgeQuery" in payload:
+                from official_knowledge import diagnose_knowledge
+                started=time.perf_counter_ns()
+                query=payload["knowledgeQuery"]
+                result["technicalKnowledge"]=diagnose_knowledge(payload["snapshot"],payload["observationTimes"],query)
+                result["knowledgeQuery"]=query
+                result["knowledgeWallNs"]=time.perf_counter_ns()-started
+            return result
         if envelope["kind"] == "verify":
             return confirmed_write(payload)
         if envelope["kind"] != "control_request":
             raise ValueError("官方工单收到未知的 A2A 消息")
+        advice = None
+        if self.experience is not None:
+            from official_experience import advice_catalog, attribution
+            diagnostic = payload["diagnosis"]
+            before = time.perf_counter_ns()
+            legal = advice_catalog(payload["snapshot"], diagnostic, self.policy)
+            advice = self.experience.query(payload["snapshot"], diagnostic, legal, self.experience_tools)
+            elapsed = time.perf_counter_ns() - before
+        result=self.dynamic.run(envelope) if self.dynamic is not None else self._choose(envelope)
+        if advice is not None:
+            result["experienceAdvice"] = dict(advice, decision=attribution(result), queryWallNs=elapsed)
+        if "technicalKnowledge" in payload["diagnosis"]:
+            from official_knowledge import rc_basis
+            result["technicalBasis"]=rc_basis(payload["diagnosis"]["technicalKnowledge"])
+        return result
+
+    def _choose(self,envelope):
+        payload=envelope["payload"]
         snapshot, diagnosis = payload["snapshot"], payload["diagnosis"]
         if snapshot["stateVersion"] != diagnosis["snapshotId"] or snapshot["stateVersion"] != envelope["snapshot_id"]:
             raise ValueError("控制请求未绑定本次观测")
@@ -46,12 +92,20 @@ class OfficialRoles:
         authority = diagnosis["authority"]
         bound = {"snapshot": snapshot, "config": config, "authority": authority}
         catalog = enumerate_actions(snapshot, authority, config)
+        if self.routing is not None:
+            self.routing.remember(snapshot, diagnosis)
         if not authority["executableServiceIds"]:
             return {"selection": {"method": "no_authorized_changes", "modelCalled": False},
                     "catalog": catalog, "target": snapshot["assignments"], "audit": {"valid": True, "changedServiceIds": []}}
         start = time.monotonic_ns()
         selected = self.policy
         selection = {"method": "fixed", "selected": selected, "modelCalled": False}
+        if selected in FIXED_NATIVE_SKILLS:
+            result = fixed_native_result(selected, snapshot, diagnosis, self.routing, executable_step)
+            version = result["fixedSkill"]["version"]
+            selection.update(policyVersion=version, wallNsIncludingSolve=time.monotonic_ns() - start)
+            return dict(result, selection=selection, catalog=[*catalog, {"id": selected, "version": version,
+                                                                          "scope": "authorized_services"}])
         if selected == "model":
             if self.gateway is None:
                 raise ValueError("模型策略未配置网关")
@@ -77,7 +131,36 @@ class OfficialRoles:
                         "target": dict(snapshot["assignments"], **{sid: path}),
                         "audit": {"valid": True, "changedServiceIds": [sid], "solverStatus": "held_reservations"},
                         "jointAudit": audit, "jointTarget": target, "retainedRule": trace}
-        return {"selection": selection, "catalog": catalog, "target": target, "audit": audit}
+        out = {"selection": selection, "catalog": catalog, "target": target, "audit": audit}
+        if self.skills in RELIEF_RULES and selected != "A":
+            if any(executable_step(snapshot, diagnosis, sid, target[sid])[0] for sid in changed):
+                return out
+            version, solve_relief, solver_status = RELIEF_RULES[self.skills]
+            sid, path, trace = solve_relief(snapshot, diagnosis, executable_step)
+            out["reliefRule"] = {"version": version, "upstream": selected, "trace": trace}
+            if path is not None:
+                out.update(jointAudit=audit, jointTarget=target,
+                           target=dict(snapshot["assignments"], **{sid: path}),
+                           audit={"valid": True, "changedServiceIds": [sid],
+                                  "solverStatus": solver_status})
+            selection["wallNsIncludingSolve"] = time.monotonic_ns() - start
+            return out
+        if self.routing is None or any(executable_step(snapshot, diagnosis, sid, target[sid])[0] for sid in changed):
+            return out
+        sid, alternative, trace = self.routing.repair(snapshot, diagnosis, executable_step)
+        # T 是独立的规则实现。冻结模型继续使用原有的 A/B/C 映射。
+        action_t = {"id": "T", "tool": "cached_multiconstraint_recovery", "stage": "repair",
+                    "scope": {"kind": "authorized_unsatisfied_single", "serviceIds": authority["executableServiceIds"]},
+                    "pool": "verified_cache_then_bounded_search", "budget": "bounded",
+                    "limits": {"expansionsPerService": min(128, config["path_expansion_budget"]),
+                               "totalExpansions": config["search_budget"], "labelsPerNode": 4, "maxChanges": 1}}
+        out["catalog"] = [*catalog, action_t]
+        out["ruleChain"] = {"version": T_VERSION, "initialTool": "I", "trace": trace, "jointAudit": audit}
+        if alternative is not None:
+            out.update(selection={"method": "fixed_composite", "modelCalled": False, "selected": "T",
+                                  "policyVersion": T_VERSION}, target=dict(snapshot["assignments"], **{sid: alternative}),
+                       audit={"valid": True, "changedServiceIds": [sid], "solverStatus": "bounded_recovery"})
+        return out
 
 
 

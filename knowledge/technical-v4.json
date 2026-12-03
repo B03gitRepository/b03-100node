@@ -1,0 +1,240 @@
+{
+  "schema": "b03.knowledge.v2",
+  "version": "1.3.0",
+  "entries": [
+    {
+      "id": "K044",
+      "topics": [
+        "admission",
+        "residual capacity",
+        "QoS"
+      ],
+      "content": "On the first authorized work order, retain installed paths and original payload rates. Search bounded residual paths for each writable unmet service in priority order. Validate each proposal and debit its wire reservation before testing the next service.",
+      "sources": [
+        "src/opening.py",
+        "src/packet/packet_roles.py"
+      ],
+      "applicability": "Work-order mode with the residual initial-admission setting, delivered observations and an active writable request."
+    },
+    {
+      "id": "K045",
+      "topics": [
+        "packet simulation",
+        "measurement",
+        "readback",
+        "clock"
+      ],
+      "content": "OM authorizes a work order using delivered reports. RC selects a legal tool and submits a plan. Devices apply versioned commands. OM confirms actual paths from per-hop readback. Integrate unmet service seconds (U) and priority-weighted seconds (W) over the scoring window. Record RC selection and solver wall time separately from the packet waiting interval. The scoring boundary and subsequent drain have independent packet ledgers.",
+      "sources": [
+        "src/packet/packet_roles.py",
+        "src/packet/packet_device_readback.py",
+        "src/packet/packet_measure.py"
+      ],
+      "applicability": "B03 packet work orders with the pinned resnet engine and measurements taken on the same simulation clock."
+    },
+    {
+      "id": "K046",
+      "topics": [
+        "observed_pending_admission",
+        "业务待准入",
+        "新业务接入"
+      ],
+      "content": "将这项业务列为待准入。交给管控前，核对它是否在本轮可写名单内。",
+      "sources": [
+        "src/packet/packet_roles.py"
+      ],
+      "applicability": "运维检查本轮已送达的业务需求，尚无该业务的已确认配置。",
+      "kind": "diagnosis",
+      "evidence": [
+        "需求报告已到达，仍在有效期内，业务已登记并处于活动状态。",
+        "控制端的已确认配置中没有该业务。"
+      ],
+      "limits": "待准入只说明有需求需要处理，尚不能说明路径或带宽可用。"
+    },
+    {
+      "id": "K047",
+      "topics": [
+        "demand_stale",
+        "业务报告过期"
+      ],
+      "content": "把这项业务标为需求待核实，等待业务源的新报告，再判断是否需要调整。",
+      "sources": [
+        "src/packet/packet_roles.py"
+      ],
+      "applicability": "控制端已有该业务的需求报告，但本轮检查时已过期。",
+      "kind": "diagnosis",
+      "evidence": [
+        "缓存中存在该业务的已送达报告。",
+        "本轮快照按已配置的有效期将该需求标为过期。"
+      ],
+      "limits": "现有证据无法确认业务已停止，也无法确认节点已经离线。"
+    },
+    {
+      "id": "K048",
+      "topics": [
+        "path_observation_incomplete",
+        "路径观测不全"
+      ],
+      "content": "标记缺少有效观测的链路，保留已确认的业务路径记录，待新探针送达后再核查。",
+      "sources": [
+        "src/packet/packet_roles.py"
+      ],
+      "applicability": "检查一条已确认的业务路径时，当前观测不足以完成核查，且本轮未优先判定为已有证据的物理故障。",
+      "kind": "diagnosis",
+      "evidence": [
+        "控制端已确认该业务的路径及所经过的链路。",
+        "至少一段链路的观测未满足当前可用条件。"
+      ],
+      "limits": "报告缺失或过期本身不能确定故障位置、丢包原因或上报节点的在线状态。"
+    },
+    {
+      "id": "K049",
+      "topics": [
+        "confirmed_load_exceeds_observed_capacity",
+        "预留超过容量",
+        "带宽降低"
+      ],
+      "content": "按链路列出占用已确认预留的业务，将预留线速之和与最新观测容量比较，交由运维按权限判断哪些业务需要重算。",
+      "sources": [
+        "src/packet/packet_roles.py",
+        "src/b03_formulas.py"
+      ],
+      "applicability": "运维检查已确认业务路径，链路具有可用的容量报告。",
+      "kind": "diagnosis",
+      "evidence": [
+        "链路报告已送达且可用于本轮判断。",
+        "账本中的已确认预留线速之和超过报告中的容量，两项均以 bit/s 表示。"
+      ],
+      "limits": "预留量说明配置占用了多少容量。实际吞吐、是否丢包及其原因需要另查运行证据。"
+    },
+    {
+      "id": "K050",
+      "topics": [
+        "retaining_until_cleanup_readback",
+        "清理未确认"
+      ],
+      "content": "分别记录源端停发和各设备清理的进度。缺少清理确认时保留相关预留，待相应设备回执或读回结果到达后核对。",
+      "sources": [
+        "src/packet/packet_device.py"
+      ],
+      "applicability": "执行器正在释放已有配置，源端停发已获确认。",
+      "kind": "diagnosis",
+      "evidence": [
+        "已收到停发确认，或设备查询已核实停发。",
+        "至少一个待清理设备的对应配置尚未确认清除。"
+      ],
+      "limits": "控制端暂时无法区分命令未到达、回执未到达和设备不可达。此状态属于执行阶段。"
+    },
+    {
+      "id": "CASE001",
+      "topics": [
+        "path_observation_incomplete",
+        "路径观测不全",
+        "管理探针缺报"
+      ],
+      "content": "遇到管理探针持续缺报时，可记录最后一次有效观测及缺报涉及的链路。历史运行提供过管理报文受传输路径影响的例子，当前原因仍需当前证据支持。",
+      "sources": [
+        "knowledge/cases/CASE001.json",
+        "src/packet/packet_roles.py"
+      ],
+      "applicability": "业务或管理路径上的链路持续缺少可用探针。",
+      "kind": "case",
+      "evidence": [
+        "控制端缺少同一上报端的最新有效观测。",
+        "本轮无法取得所需链路的完整观测。"
+      ],
+      "limits": "同样的现象可能有不同原因。上报端的真实发送次数和报文丢弃位置只能在有独立记录时核实。"
+    },
+    {
+      "id": "CASE002",
+      "topics": [
+        "retaining_until_cleanup_readback",
+        "清理未确认",
+        "释放工单"
+      ],
+      "content": "把同一释放操作中的源端停发和设备清理分开登记，并留意等待期间是否已有其他业务报告送达。历史工单中曾出现清理待确认期间另一项需求尚未得到处理。",
+      "sources": [
+        "knowledge/cases/CASE002.json",
+        "src/packet/packet_device.py"
+      ],
+      "applicability": "已有停发确认，释放工单仍在等待个别设备清理。",
+      "kind": "case",
+      "evidence": [
+        "源端的停发已确认。",
+        "仍有对应设备缺少清理确认，工单处于等待状态。"
+      ],
+      "limits": "历史案例只能提示检查工单进度。判断本轮是否阻塞其他业务，需要比对该业务报告送达与后续处理记录。"
+    },
+    {
+      "id": "K051",
+      "topics": [
+        "observed_physical_failure",
+        "链路参数变化",
+        "路径质量超限",
+        "时延升高",
+        "抖动升高",
+        "丢包率升高",
+        "误码率升高",
+        "延迟变大",
+        "丢包变多"
+      ],
+      "content": "相关链路报告送达且可用后，按已确认业务路径和本项目的计算口径核查整条路径的时延、抖动、丢包率、误码率，并逐项与该业务当前有效需求比较。只有本轮观测支持路径质量超限时，才列出受影响业务，交由运维按工单权限处理。链路容量与已确认预留的比较另见 K049。",
+      "sources": [
+        "src/packet/packet_roles.py",
+        "src/b03_formulas.py",
+        "knowledge/formulas-v1.json",
+        "RFC 7679 (https://www.rfc-editor.org/rfc/rfc7679)",
+        "RFC 3393 (https://www.rfc-editor.org/rfc/rfc3393)",
+        "ITU-T Y.1541 (https://www.itu.int/rec/T-REC-Y.1541-201112-I/en)"
+      ],
+      "applicability": "已确认业务路径存在本轮路径质量超限证据，控制端已有可用的链路报告和该业务的有效需求；不要求证明变化由哪类脚本事件引起。",
+      "kind": "diagnosis",
+      "evidence": [
+        "控制端已确认该业务的路径，且本轮相关链路报告已送达并可用于判断。",
+        "按当前报告与项目公式核查后，至少一项路径质量指标超过业务需求。"
+      ],
+      "limits": "脚本中的参数变化不等于控制端已观测到故障，也不代表业务必然受损。报告缺失或过期时应先按观测不全处理。指标超限本身不能确定拥塞等具体原因，也不能直接授权设备写入。"
+    },
+    {
+      "id": "K052",
+      "topics": [
+        "endpoint_offline",
+        "节点下线",
+        "端点离线",
+        "业务路径受影响"
+      ],
+      "content": "收到可用的端点离线报告后，找出已确认路径经过该节点或相关链路的业务，分别记录受影响的业务、链路和报告时间。区分离线节点是业务源端、目的端还是中途节点，再交由运维按本轮工单权限处理。若目的端离线且源端在线，按现有工单流程核查是否需要先停发；设备清理未确认前继续保留相关预留。",
+      "sources": [
+        "src/packet/packet_roles.py",
+        "src/packet/destination_guard.py",
+        "simulator/resnet_py/src/resnet/control/observation.py"
+      ],
+      "applicability": "已确认业务路径涉及的端点有本轮已送达且有效的离线观测，工单证据明确给出 endpoint_offline。",
+      "kind": "diagnosis",
+      "evidence": [
+        "控制端已有该业务的已确认路径和有效需求。",
+        "相关链路的本轮可用观测明确标记 endpoint_offline，并记录受影响链路。"
+      ],
+      "limits": "仅有探针缺失或报告过期不能确认节点下线。端点离线证据只说明当前路径不可用，不能自动决定替代路径或设备写入；源端停发、设备清理和预留释放须分别核对回执。"
+    },
+    {
+      "id": "K053",
+      "topics": [
+        "QoS业务需求",
+        "五项业务需求",
+        "QoS核查口径",
+        "载荷速率与线路速率",
+        "配置质量与实测质量"
+      ],
+      "content": "业务需求包含带宽、时延、抖动、丢包率和误码率五项。业务带宽用载荷 bit/s 表示；设备预留先按封包开销换算成线路 bit/s，再检查共享链路容量。时延和抖动需求用毫秒表示，丢包率和误码率用小数比例表示。路径配置核查按本项目 official 口径合成各段链路指标，再与该业务自己的上限比较。配置核查通过只说明当前报告支持该配置，不代表实际报文的排队时延、吞吐或到达情况必然达标；实际结果须另查分组运行记录。",
+      "sources": [
+        "knowledge/formulas-v1.json",
+        "src/b03_formulas.py",
+        "src/packet/packet_roles.py",
+        "simulator/resnet_py/src/resnet/control/policy.py",
+        "src/packet/packet_measure.py"
+      ],
+      "applicability": "解释 B03 分组工单的业务需求、配置级路径核查与实际分组结果的区别。"
+    }
+  ]
+}

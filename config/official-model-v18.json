@@ -1,0 +1,22 @@
+{
+  "schema": "b03.official-gateway-choice.v1",
+  "model": "b03-v18-q4",
+  "policyVersion": "v18-Q4_K_M",
+  "weightsSha256": "0bb81fe0f418aefb02c5358ca72f67734148989bef9b13f4c793a5b43477aa10",
+  "actionDescriptions": "A hold current, B priority greedy, C bounded search.",
+  "symbols": {
+    "A": {
+      "token": 32,
+      "tool": "hold_current"
+    },
+    "B": {
+      "token": 33,
+      "tool": "priority_greedy"
+    },
+    "C": {
+      "token": 34,
+      "tool": "bounded_search"
+    }
+  },
+  "tokenLimit": 8192
+}

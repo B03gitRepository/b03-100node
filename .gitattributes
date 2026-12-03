@@ -2,3 +2,6 @@
 
 # Keep upstream packet source byte-identical to the runtime lock.
 simulator/resnet_py/** -text !eol whitespace=trailing-space,space-before-tab,cr-at-eol
+
+# 保留知识组冻结版的上游字节指纹。
+knowledge/technical-v4.json -text !eol whitespace=trailing-space,space-before-tab,cr-at-eol

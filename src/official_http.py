@@ -40,6 +40,9 @@ class OfficialReadClient:
         intent = None if body is None else json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
         operation = uuid.uuid4().hex if body is None else body["requestId"]
         method = "GET" if body is None else "POST"
+        route_write = method == "POST" and resource.startswith("/services/") and resource.endswith("/path")
+        # 百节点设备可能在请求发出十秒后才返回确认。查询和启动仍用原响应期限。
+        timeout = 20.0 if route_write else 6.0
         for index in range(self.attempts):
             retry = index > 0 or previously_sent
             headers = dict(self.headers, **{"X-Request-Id": operation})
@@ -51,14 +54,14 @@ class OfficialReadClient:
             began = time.monotonic_ns()
             row = {"resource": resource, "method": method, "agent": self.headers["X-Agent-Id"],
                    "operation": operation, "attempt": index + 1, "retryOf": operation if retry else None,
-                   "sentEpochUs": time.time_ns() // 1000}
+                   "sentEpochUs": time.time_ns() // 1000, "responseTimeoutSeconds": timeout}
             if body is not None:
                 row["body"] = body
             reply = None
             fault = None
             try:
                 try:
-                    response = self.opener.open(request, timeout=6.0)
+                    response = self.opener.open(request, timeout=timeout)
                 except HTTPError as error:
                     if not 400 <= error.code < 600:
                         error.close()
@@ -80,6 +83,9 @@ class OfficialReadClient:
                     self.log.append(row)
                 else:
                     self.record(row)
+            if route_write and fault is not None:
+                # 网络中断时，设备可能已开始执行。先交还工单，由 OM 读回后再决定是否重试。
+                raise ConnectionError(f"官方 {method} {resource} 的回执未到") from fault
             transient = fault is not None or reply["code"] == 1005
             if body is None and reply is not None and reply["code"] == 2003:
                 transient = True

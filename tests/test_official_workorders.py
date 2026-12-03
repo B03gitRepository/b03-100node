@@ -63,6 +63,63 @@ class OfficialClientTest(unittest.TestCase):
         self.assertEqual(c.log[-1]["agent"], "b03-om")
         self.assertNotIn("local-test", json.dumps(c.log))
 
+    def test_path_write_has_a_separate_response_deadline(self):
+        c = OfficialReadClient("http://localhost", "local-test")
+        c.opener = Replies(ok(10, {}), ok(11, {}), ok(12, {}))
+        c.get("/services/s/path")
+        c.submit("/simulation/start", {"requestId": "start"})
+        c.submit("/services/s/path", {"requestId": "route"})
+        self.assertEqual([timeout for _, timeout in c.opener.calls], [6, 6, 20])
+        self.assertEqual([r["responseTimeoutSeconds"] for r in c.log], [6, 6, 20])
+
+    def test_missing_route_reply_returns_to_workorder_before_retry(self):
+        c = OfficialReadClient("http://localhost", "local-test", sleep=lambda _: self.fail("unexpected retry"))
+        c.opener = Replies(TimeoutError(), ok(20, {"result": "accepted"}))
+        body = {"requestId": "same-operation"}
+        with self.assertRaises(ConnectionError):
+            c.submit("/services/s/path", body)
+        self.assertEqual(len(c.opener.calls), 1)
+        self.assertEqual(c.log[0]["fault"], "TimeoutError")
+        self.assertEqual(c.submit("/services/s/path", body, resume=True)["code"], 0)
+        self.assertEqual([r["retryOf"] for r in c.log], [None, body["requestId"]])
+        self.assertEqual(c.opener.calls[0][0].data, c.opener.calls[1][0].data)
+
+    def test_recovery_keeps_the_same_pending_write_after_a_second_disconnect(self):
+        from unittest.mock import Mock
+        from official_workorders import Workorders
+        from official_snapshot import REQUEST_FIELDS
+        snap = network()
+        sid = "s"
+        req = snap["requests"][sid]
+        old = {"serviceId": sid, "pathId": "old",
+               "segments": [{"type": "link", "id": i} for i in ("a", "congested")]}
+        body = {"requestId": "kept-id", "srcNodeId": req["srcNodeId"], "dstNodeId": req["dstNodeId"],
+                "segments": [{"type": "link", "id": i} for i in ("a", "free")]}
+        s = Mock()
+        s.next_verify = {}
+        s.end_us = 10**18
+        s.permitted.return_value = {sid}
+        s.state.pending_paths = {}
+        s.state.incomplete = set()
+        s.state.details = {}
+        s.state.snapshot.return_value = snap
+        s.state.read_service.return_value = (sid, ok(12, dict(req, status="running", actual={"qosMeet": False})), ok(13, old))
+        s.observe.return_value = (diagnose({"snapshot": snap, "permitted": [sid], "protected": ["h"],
+                                            "observationTimes": {}, "trigger": {}}), {})
+        s.journal.unresolved.return_value = [{"id": body["requestId"], "service": sid,
+            "state": "dispatched", "body": json.dumps(body), "acknowledgement": None}]
+        s.journal.recorded_acceptance.return_value = None
+        s.journal.prior_path.return_value = {"pathId": "old", "links": ["a", "congested"],
+                                             "request": {k: req[k] for k in REQUEST_FIELDS}}
+        s.rc.submit.side_effect = ConnectionError()
+        Workorders.recover(s, force=True)
+        s.state.read_service.assert_called_once_with(sid)
+        s.rc.submit.assert_called_once_with("/services/s/path", body, resume=True)
+        s.journal.mark_write.assert_not_called()
+        self.assertEqual(s.state.pending_paths[sid], (None, ("a", "free")))
+        Workorders.recover(s)
+        self.assertEqual(s.rc.submit.call_count, 1)
+
     def test_query_timeout_and_adjusting_return_are_real_retries(self):
         c = OfficialReadClient("http://localhost", "local-test", sleep=lambda _: None)
         c.opener = Replies(TimeoutError("test"), {"code": 2003}, ok(9, {}))
@@ -108,6 +165,35 @@ class OfficialEventsTest(unittest.TestCase):
             poll_page(Replies(ok(33, {"events": [a,b,c], "nextSinceTsUs": 14})), journal)
             self.assertEqual([r[1]["payload"]["nodeId"] for r in journal.pending()], ["b","c"])
             self.assertEqual(journal.cursor(), 14)
+            journal.close()
+
+    def test_reordered_full_page_preserves_records_and_replays_boundary_after_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            start = {"instanceId": "example", "t0TsUs": 2}
+            a, b, c, d = (self.event(t, k) for t, k in ((10, "a"), (40, "b"), (30, "c"), (30, "d")))
+            journal = Journal(tmp, start)
+            poll_page(Replies(ok(50, {"events": [a, b, c], "nextSinceTsUs": 30})), journal, limit=3)
+            self.assertEqual([row for _, row in journal.pending()], [a, b, c])
+            self.assertEqual(journal.cursor(), 10)
+            self.assertFalse(journal.recent_complete_poll())
+            journal.close()
+            journal = Journal(tmp, start)
+            client = Replies(ok(55, {"events": [a, b, c, d], "nextSinceTsUs": 30}))
+            poll_page(client, journal)
+            self.assertEqual(client.calls, ["/events?sinceTsUs=9&limit=100"])
+            self.assertEqual([row for _, row in journal.pending()], [a, b, c, d])
+            self.assertEqual(journal.cursor(), 30)
+            self.assertTrue(journal.recent_complete_poll())
+            journal.close()
+
+    def test_cursor_smaller_than_events_without_matching_tail_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Journal(tmp, {"instanceId": "example", "t0TsUs": 2})
+            events = [self.event(40, "a"), self.event(30, "b")]
+            with self.assertRaisesRegex(ValueError, "游标"):
+                poll_page(Replies(ok(50, {"events": events, "nextSinceTsUs": 20})), journal)
+            self.assertEqual(journal.pending(), [])
+            self.assertEqual(journal.cursor(), 0)
             journal.close()
 
     def test_saturated_identical_pages_do_not_advance_cursor(self):

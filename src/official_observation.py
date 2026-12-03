@@ -102,7 +102,8 @@ def _write_receipt(output, result):
 def add_arguments(parser):
     parser.add_argument("--start-receipt", type=Path, required=True, help="官方启动响应 JSON，包含 instanceId 和 t0TsUs")
     parser.add_argument("--output", type=Path, required=True, help="写入新的私有回执文件")
-    parser.add_argument("--base-url", default=os.getenv("B03_OPEN_BASE_URL", "http://127.0.0.1:10100"))
+    parser.add_argument("--base-url", default=os.getenv("B03_OPEN_BASE_URL", "http://127.0.0.1:10100"),
+                        help="赛事只读观测 HTTP 服务的根地址，可用 B03_OPEN_BASE_URL 配置")
     parser.add_argument("--service", action="append", default=[], help="已送达名册中的业务，可重复；默认最多取两项")
     parser.add_argument("--samples", type=int, default=1, help="同一实例的取样次数")
     parser.add_argument("--interval", type=float, default=2.0, help="相邻取样间隔，单位为秒")

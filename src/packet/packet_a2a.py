@@ -20,6 +20,7 @@ from importlib.metadata import version
 SCHEMA = "b03.packet.role.v1"
 ROUTES = {
     "observe": ("controller", "agent_om"),
+    "official_read": ("controller", "agent_om"),
     "control_request": ("agent_om", "agent_rc"),
     "verify": ("controller", "agent_om"),
 }
@@ -135,7 +136,7 @@ def _app(role, url, handle):
 class PacketA2A:
     """管理两个本地 A2A HTTP 服务端口，或直接连接到外部已启动的角色服务端点。"""
 
-    def __init__(self, handle, urls=None, *, timeout=None):
+    def __init__(self, handle, urls=None, *, timeout=None, local_roles=None):
         import httpx
 
         value = os.environ.get("B03_A2A_TIMEOUT_S", "300") if timeout is None else timeout
@@ -150,10 +151,15 @@ class PacketA2A:
         self.sdk = version("a2a-sdk")
         self.urls = dict(urls or {})
         try:
-            if urls is None:
+            defaults = ("agent_om", "agent_rc") if urls is None else ()
+            local = defaults if local_roles is None else tuple(local_roles)
+            if (len(set(local)) != len(local) or set(local) & self.urls.keys()
+                    or set(local) | self.urls.keys() != {"agent_om", "agent_rc"}):
+                raise ValueError("each A2A role needs one local listener or one configured remote URL")
+            if local:
                 import uvicorn
 
-                for role in ("agent_om", "agent_rc"):
+                for role in local:
                     sock = socket.socket()
                     try:
                         sock.bind(("127.0.0.1", 0))

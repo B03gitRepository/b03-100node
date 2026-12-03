@@ -1,0 +1,53 @@
+{
+  "schema": "b03.official-tools.v2",
+  "policyVersion": "upstream-1p5b-q4-g1-03c086ecd023",
+  "proposalScreen": "fresh-qos-first-step.v1",
+  "model": "b03-upstream-1p5b-q4",
+  "weightsSha256": "7d3fcc595e1bc233fd7e1d7a5852e71ee67fa482755417e9996e4e7a29b185a0",
+  "tokenizerSha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+  "tokenLimit": 1500,
+  "minInputTokens": 500,
+  "enabled": [
+    "A",
+    "I",
+    "T",
+    "R1",
+    "R2"
+  ],
+  "symbols": {
+    "A": {
+      "wire": "A",
+      "token": 32,
+      "policy": "A"
+    },
+    "I": {
+      "wire": "I",
+      "token": 40,
+      "policy": "I"
+    },
+    "T": {
+      "wire": "T",
+      "token": 51,
+      "policy": "T"
+    },
+    "R1": {
+      "wire": "1",
+      "token": 16,
+      "policy": "retained-relief"
+    },
+    "R2": {
+      "wire": "2",
+      "token": 17,
+      "policy": "peak-relief"
+    }
+  },
+  "fallbackOrder": [
+    "I",
+    "T",
+    "R2",
+    "R1",
+    "A"
+  ],
+  "gatewayTimeoutSeconds": 4.5,
+  "editionStatus": "g1-verified"
+}

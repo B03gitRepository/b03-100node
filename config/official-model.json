@@ -1,22 +1,16 @@
 {
-  "schema": "b03.official-gateway-choice.v1",
-  "model": "b03-v18-q4",
-  "policyVersion": "v18-Q4_K_M",
-  "weightsSha256": "0bb81fe0f418aefb02c5358ca72f67734148989bef9b13f4c793a5b43477aa10",
-  "actionDescriptions": "A hold current, B priority greedy, C bounded search.",
-  "symbols": {
-    "A": {
-      "token": 32,
-      "tool": "hold_current"
-    },
-    "B": {
-      "token": 33,
-      "tool": "priority_greedy"
-    },
-    "C": {
-      "token": 34,
-      "tool": "bounded_search"
-    }
-  },
-  "tokenLimit": 8192
+  "schema": "b03.official-model.v2",
+  "model": "b03-upstream-1p5b-q4",
+  "weightsSha256": "7d3fcc595e1bc233fd7e1d7a5852e71ee67fa482755417e9996e4e7a29b185a0",
+  "tokenizerSha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+  "tokenLimit": 1500,
+  "toolCatalog": "official-tools-v2.json",
+  "toolCatalogSha256": "96e57155a98832fbe0137c312fc8bbfd441616bd4d367ec295ccf747f7878185",
+  "actionDescriptions": {
+    "A": "保持当前配置，避免无收益的切换。",
+    "I": "联合重排相互竞争的业务，并按保留其他已占资源的条件核准每一步。",
+    "T": "复核已记忆的健康备路，备路失效时按原预算补搜完整单路。",
+    "R1": "允许保留拥塞共用边，优先降低所有链路名义超载之和。",
+    "R2": "寻找能降低最严重单链路超载的配置，同时保持其他业务占用。"
+  }
 }

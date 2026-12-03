@@ -10,10 +10,19 @@ from official_journal import digest
 
 QOS = ("bandwidthBps", "delayMs", "jitterMs", "ber", "packetLossRate")
 TERMINAL = {"finished", "stopped"}
+REQUEST_FIELDS = ("serviceId", "srcNodeId", "dstNodeId", "serviceType", "priority", "requirement")
 
 
 def success(reply):
     return reply.get("code") == 0 and type(reply.get("tsUs")) is int and isinstance(reply.get("data"), dict)
+
+
+def reports_healthy(sid, detail):
+    """读取官方业务详情中最近一秒的实际达标标志。"""
+    data = detail["data"]
+    actual = data.get("actual")
+    return (data.get("serviceId") == sid and data.get("status") == "running"
+            and isinstance(actual, dict) and actual.get("qosMeet") is True)
 
 
 def checked_rows(client, name, field, id_field, size=50):
@@ -100,7 +109,7 @@ class DeliveredState:
         self.links[lid] = deepcopy(row)
         self.graph_time["link:" + lid] = stamp
 
-    def initialize(self):
+    def initialize(self, *, opening_details=False):
         topology = self._reply(self.client.get("/topology"))
         links = self._reply(self.client.get("/links?page=1&size=500"))
         if not success(topology) or not success(links):
@@ -116,19 +125,43 @@ class DeliveredState:
         for row in link_rows:
             self._link(row, links["tsUs"])
         self.roster = checked_rows(self.client, "services", "services", "serviceId")
-        self.refresh_services(self.roster)
+        if opening_details:
+            self.refresh_services(self.roster, opening_details=True)
+        else:
+            self.refresh_services(self.roster)
 
-    def read_service(self, sid):
+    def opening_route(self, sid, detail):
+        """仅用本实例首次、运行中且逐跳完整的业务详情建立初始名义占用。"""
+        if sid in self.details or sid in self.pending_paths or not success(detail):
+            return None
+        data = detail["data"]
+        route = data.get("path")
+        if (data.get("serviceId") != sid or data.get("status") != "running"
+                or not isinstance(route, dict) or not isinstance(route.get("pathId"), str) or not route["pathId"]
+                or route.get("serviceId", sid) != sid or not valid_qos(data.get("requirement"))):
+            return None
+        try:
+            hops = segment_ids(route)
+            if not hops:
+                return None
+            walk_path(data["srcNodeId"], data["dstNodeId"], hops, self.links)
+        except (KeyError, ValueError):
+            return None
+        return route
+
+    def read_service(self, sid, *, opening_details=False):
         prefix = "/services/" + quote(sid, safe="")
         try:
             detail = self.client.get(prefix)
-            if success(detail) and detail["data"].get("status") in {"running", "pending"}:
+            if opening_details and self.opening_route(sid, detail) is not None:
+                return sid, detail, None
+            if success(detail) and detail["data"].get("status") in {"running", "pending", "failed"}:
                 return sid, detail, self.client.get(prefix + "/path")
             return sid, detail, None
         except ConnectionError:
             return sid, None, None
 
-    def accept_service(self, sid, detail, path, expected=None):
+    def accept_service(self, sid, detail, path, expected=None, *, opening_details=False):
         if detail is None:
             self.incomplete.add(sid)
             return {"state": "transport_unconfirmed", "serviceId": sid}
@@ -142,24 +175,38 @@ class DeliveredState:
                 self.incomplete.add(sid)
                 return {"state": "pending_own_write", "serviceId": sid}
             expected = pending
-        receipt = self.account.observe(self.instance, sid, detail, path, expected_path=expected)
+        embedded = opening_details and path is None and self.opening_route(sid, detail) is not None
+        receipt = self.account.observe(self.instance, sid, detail, path, expected_path=expected, opening_detail=embedded)
         if receipt["state"] in ("confirmed_path", "terminal_status"):
             self.details[sid] = deepcopy(detail["data"])
             self.roster[sid] = {"serviceId": sid, "status": detail["data"]["status"]}
             self.paths[sid] = deepcopy(path["data"]) if path is not None else {}
             self.evidence[sid] = {"detailTsUs": detail["tsUs"], "pathTsUs": path["tsUs"] if path else None,
                                   "receivedUs": time_ns() // 1000, "status": receipt["state"]}
+            if embedded:
+                self.paths[sid] = deepcopy(detail["data"]["path"])
+                self.evidence[sid].update(pathTsUs=detail["tsUs"], pathObservation="service_detail.path")
             self.incomplete.discard(sid)
         elif receipt["state"] != "stale_or_duplicate":
             self.incomplete.add(sid)
+        if (getattr(self, "release_revision", None) is not None
+                and any(delta < 0 for delta in receipt.get("nominalDeltaBps", {}).values())):
+            self.release_revision += 1
         return receipt
 
-    def refresh_services(self, ids):
+    def refresh_services(self, ids, *, opening_details=False):
+        from functools import partial
+        fetch = partial(self.read_service, opening_details=True) if opening_details else self.read_service
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for sid, detail, path in pool.map(self.read_service, sorted(set(ids))):
-                self.accept_service(sid, detail, path)
+            for sid, detail, path in pool.map(fetch, sorted(set(ids))):
+                self.accept_service(sid, detail, path, opening_details=opening_details)
 
-    def refresh_events(self, events):
+    def refresh_events(self, events, *, reuse_reservations=False):
+        # 完整事件流会单列业务状态与换路。纯调参影响可行性，既有业务仍占用原链路。
+        pure_parameters = bool(events) and all(
+            e["type"] == "link_state_changed" and e.get("payload", {}).get("event") == "param_change"
+            for e in events)
+        reuse = reuse_reservations and pure_parameters and not self.pending_paths and not self.incomplete
         affected, node_ids, link_ids, service_ids = set(), set(), set(), set()
         for e in events:
             payload = e.get("payload", {})
@@ -179,7 +226,11 @@ class DeliveredState:
             reply = self._reply(self.client.get("/links/" + quote(lid, safe="")))
             if not success(reply) or reply["data"].get("linkId") != lid:
                 return False, set()
-            self._link(reply["data"], reply["tsUs"])
+            old_link = self.links.get(lid, {})
+            new_link = reply["data"]
+            reuse = reuse and old_link.get("status") == new_link.get("status") == "up" and all(
+                old_link.get(key) == new_link.get(key) for key in ("srcNodeId", "dstNodeId"))
+            self._link(new_link, reply["tsUs"])
         for sid, old in self.account.reservations.items():
             if set(old.links) & link_ids or any(
                 self.links[lid][end] in node_ids for lid in old.links if lid in self.links
@@ -189,14 +240,19 @@ class DeliveredState:
         affected |= service_ids
         for sid in service_ids:
             self.roster.setdefault(sid, {"serviceId": sid})
-        self.refresh_services(affected | self.incomplete)
+        reads = set() if reuse else affected | self.incomplete | set(self.pending_paths)
+        if reads:
+            self.refresh_services(reads)
+        self.last_refresh = {"basis": "confirmed_reservations" if reuse else "service_readback",
+                             "affected": sorted(affected), "refreshed": sorted(reads),
+                             "reused": sorted(affected - reads)}
         return True, affected
 
     def snapshot(self):
         if self.incomplete or self.roster.keys() - self.details.keys():
             raise ValueError("名册中有尚未确认路径或终态的业务")
-        if any(self.account.available_bps(lid, min(self.ceiling, l["params"]["bandwidthBps"]),
-                                          complete_service_ids=self.roster) is None for lid, l in self.links.items()):
+        capacities = (min(self.ceiling, row["params"]["bandwidthBps"]) for row in self.links.values())
+        if self.links and (not self.account.complete_for(self.roster) or any(type(c) is not int or c < 0 for c in capacities)):
             raise ValueError("本实例链路账本尚未结清")
         nodes = {nid: {"_online": x["status"] == "online"} for nid, x in self.nodes.items()}
         links = {}
@@ -212,6 +268,8 @@ class DeliveredState:
             if not valid_qos(row.get("requirement")) or type(row.get("priority")) is not int:
                 raise ValueError("请求缺少合法的原始带宽、QoS 或优先级")
             requests[sid] = {k: deepcopy(row[k]) for k in ("serviceId", "srcNodeId", "dstNodeId", "serviceType", "priority", "requirement")}
+            if row["status"] == "failed":
+                requests[sid]["observedStatus"] = "failed"
             requests[sid]["category"] = "test" if sid.startswith("TSV") else "background" if sid.startswith("BGV") else None
             reservation = self.account.reservations.get(sid)
             if reservation is None:
