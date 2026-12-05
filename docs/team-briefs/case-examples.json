@@ -1,0 +1,576 @@
+{
+  "schema": "b03.team-briefs.evidence.v1",
+  "baseline": "T146.5",
+  "split": "train",
+  "units": {
+    "U": "未保障业务秒，同一训练工况各策略共同有观测的区间",
+    "W": "同区间、按优先级加权的未保障业务秒",
+    "uSavedVsA": "固定 A 的 U 减所列策略 U，正数表示改善",
+    "actorUSaved": "在指定两策略均有观测的区间，基线 U 减候选 U",
+    "nativeServiceCounters": "各自官方回执中的活跃秒、达标秒；各窗采样覆盖可以不同",
+    "officialPoints": "该完整窗官方计分器的分项贡献，保留六位小数；insufficient 列出样本不足项",
+    "prefixReplays": "同一批已送达决策前缀的模型回放，不计作新增整窗或设备执行",
+    "sources": "path 相对团队共享项目根目录，sha256 对应归档原文件"
+  },
+  "windowSeconds": 1800,
+  "g1Source": {
+    "path": "T147/evaluation/gates/G1_SUMMARY.json",
+    "sha256": "03c086ecd0233c3749ebb3149ce87e399cbdb4a983c9738c428f27b3ac39bc80"
+  },
+  "g1Windows": [
+    {
+      "case": "20-01",
+      "skill": "A",
+      "observedBusinessSeconds": 17988,
+      "U": 14967,
+      "W": 66562,
+      "uSavedVsA": 0,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 0,
+        "connectivity": 15,
+        "service": 9.022131,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "issue",
+        "behavior"
+      ],
+      "officialTotal": 42.462131,
+      "orders": 8,
+      "writes": 0,
+      "confirmed": 0,
+      "receiptSha256": "613dbd038098da222ae743a6bcb9d90a8d0a3b7181c5c88cb16d7d81684bb00e"
+    },
+    {
+      "case": "20-01",
+      "skill": "R1",
+      "observedBusinessSeconds": 17988,
+      "U": 14284,
+      "W": 59635,
+      "uSavedVsA": 683,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 4.717571,
+        "issue": 3.151571,
+        "connectivity": 15,
+        "service": 12.470579,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "behavior"
+      ],
+      "officialTotal": 53.779722,
+      "orders": 14,
+      "writes": 4,
+      "confirmed": 4,
+      "receiptSha256": "498419ad23e9f293c8c530657c49954c7ca4945795ced6503380eaa56a3eb471"
+    },
+    {
+      "case": "20-01",
+      "skill": "R2",
+      "observedBusinessSeconds": 17988,
+      "U": 13794,
+      "W": 59578,
+      "uSavedVsA": 1173,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 4.97334,
+        "issue": 0,
+        "connectivity": 15,
+        "service": 12.995966,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "behavior"
+      ],
+      "officialTotal": 51.409306,
+      "orders": 15,
+      "writes": 4,
+      "confirmed": 4,
+      "receiptSha256": "ab5fed340a93f63677ccab42e130c08ddd663b7011c51811c543208990d7f7db"
+    },
+    {
+      "case": "100-04",
+      "skill": "C",
+      "observedBusinessSeconds": 36616.409185,
+      "U": 31225.409185,
+      "W": 147977.029038,
+      "uSavedVsA": 647,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 0,
+        "connectivity": 15,
+        "service": 4.321991,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "issue",
+        "behavior"
+      ],
+      "officialTotal": 37.761991,
+      "orders": 19,
+      "writes": 0,
+      "confirmed": 0,
+      "receiptSha256": "9aba2303ca55b8bd977cda34324a162c6bf0f6be69ccaf4cf0a3945db7fa42fd"
+    },
+    {
+      "case": "100-04",
+      "skill": "A",
+      "observedBusinessSeconds": 36616.409185,
+      "U": 31872.409185,
+      "W": 152480.029038,
+      "uSavedVsA": 0,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 0,
+        "connectivity": 15,
+        "service": 3.212456,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "issue",
+        "behavior"
+      ],
+      "officialTotal": 36.652456,
+      "orders": 16,
+      "writes": 0,
+      "confirmed": 0,
+      "receiptSha256": "26a1e420f9ef5365011fdd191449f00498a9c12bed65acb783b588a618ea1d4c"
+    },
+    {
+      "case": "100-04",
+      "skill": "T",
+      "observedBusinessSeconds": 36616.409185,
+      "U": 31378.409185,
+      "W": 148082.029038,
+      "uSavedVsA": 494,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 3.147034,
+        "connectivity": 15,
+        "service": 4.319209,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "behavior"
+      ],
+      "officialTotal": 40.906244,
+      "orders": 20,
+      "writes": 1,
+      "confirmed": 1,
+      "receiptSha256": "2e17a417707a5d4e5d53bf5a99b21f263049ffe0fd3eb2c945724aaf808f67c6"
+    },
+    {
+      "case": "100-04",
+      "skill": "I",
+      "observedBusinessSeconds": 36616.409185,
+      "U": 30976.409185,
+      "W": 145759.029038,
+      "uSavedVsA": 896,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 1.540076,
+        "connectivity": 15,
+        "service": 4.861022,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "behavior"
+      ],
+      "officialTotal": 39.841098,
+      "orders": 23,
+      "writes": 1,
+      "confirmed": 1,
+      "receiptSha256": "f68cecc01b26f2ee35c5a1bd27424b84f6fa64bdf0dc020bb1252a152d2688fa"
+    },
+    {
+      "case": "100-05",
+      "skill": "I",
+      "observedBusinessSeconds": 35502.55497,
+      "U": 30818.55497,
+      "W": 145717.968498,
+      "uSavedVsA": 166,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 3.849188,
+        "issue": 1.915283,
+        "connectivity": 15,
+        "service": 3.678286,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "behavior"
+      ],
+      "officialTotal": 42.882758,
+      "orders": 18,
+      "writes": 2,
+      "confirmed": 2,
+      "receiptSha256": "fc08cc8d4e39595376ff22a7b7cb8ade0f9f519fdb91fcdbef3d9a8d480c405d"
+    },
+    {
+      "case": "100-05",
+      "skill": "R1",
+      "observedBusinessSeconds": 35502.55497,
+      "U": 31445.55497,
+      "W": 149473.968498,
+      "uSavedVsA": -461,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 4.640855,
+        "issue": 2.976555,
+        "connectivity": 15,
+        "service": 2.649467,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "behavior"
+      ],
+      "officialTotal": 43.706877,
+      "orders": 17,
+      "writes": 3,
+      "confirmed": 3,
+      "receiptSha256": "fd346a136c7579866bbb2248bae44fd358be52c2b0b56426ea6149045ca8501f"
+    },
+    {
+      "case": "100-05",
+      "skill": "A",
+      "observedBusinessSeconds": 35502.55497,
+      "U": 30984.55497,
+      "W": 147871.968498,
+      "uSavedVsA": 0,
+      "officialPoints": {
+        "sense": 5,
+        "generate": 0,
+        "issue": 0,
+        "connectivity": 15,
+        "service": 3.112142,
+        "behavior": 0,
+        "model": 13.44
+      },
+      "insufficient": [
+        "generate",
+        "issue",
+        "behavior"
+      ],
+      "officialTotal": 36.552142,
+      "orders": 18,
+      "writes": 0,
+      "confirmed": 0,
+      "receiptSha256": "ba789714a53518083d2e862863958f0fd5ab56988bf651cdd26cc3ef0f9f2739"
+    }
+  ],
+  "caseExamples": [
+    {
+      "case": "20-01",
+      "service": "TSV0005",
+      "type": "shared-edge-check",
+      "baseline": "A",
+      "candidate": "R2",
+      "actorCommonBusinessSeconds": 1799,
+      "actorUSaved": -1169,
+      "actorWSaved": -3507,
+      "allServicesUSaved": 1173,
+      "sources": [
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/20-01-g1-full-hold-01--20-01-g1-full-peak-01.json",
+          "sha256": "4e35dea655df20d329c2b69eda1781dd5276c3e7a0c9c27d3fbe3cedadbf7049"
+        }
+      ]
+    },
+    {
+      "case": "100-04",
+      "service": "TSV0013",
+      "type": "different-actions",
+      "priority": 8,
+      "demandMbps": 1.6,
+      "nativeServiceCounters": {
+        "A": {
+          "activeSeconds": 1791,
+          "metSeconds": 0
+        },
+        "C": {
+          "activeSeconds": 1792,
+          "metSeconds": 0
+        },
+        "I": {
+          "activeSeconds": 1791,
+          "metSeconds": 595
+        },
+        "T": {
+          "activeSeconds": 1792,
+          "metSeconds": 595
+        }
+      },
+      "sources": [
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/service/100-04-g1-full-hold-01--100-04-g1-full-cache-01.json",
+          "sha256": "545995fb1d53e3b89e39cc018d9d6f24c4ae4f468797026640f041cf341eb995"
+        },
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/service/100-04-g1-full-fast-01--100-04-g1-full-cache-01.json",
+          "sha256": "fd24e6abc51bee95f47bb82cac4aa18f18a8c9d584ef7f5b9b39226123b1168b"
+        },
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/service/100-04-g1-full-i-01--100-04-g1-full-cache-01.json",
+          "sha256": "0bdde0e16e1412248e5653068915af5e72d6389ae0bbf29cbc675370f8cf60e3"
+        },
+        {
+          "path": "T147/evaluation/gates/G1_SUMMARY.md",
+          "sha256": "b10f6a91e81a9114fbd6cedd01f47196d195c6d8e6a48d35dc9e22f9e9d53587"
+        }
+      ]
+    },
+    {
+      "case": "100-04",
+      "service": "TSV0004",
+      "type": "offline-single-service-probe",
+      "offlineSnapshots": [
+        {
+          "observedAtSec": 320.186664,
+          "demandBps": 6100000,
+          "oldPeakBps": 82228000,
+          "optimisticPeakLowerBoundBps": 0,
+          "expanded": 141,
+          "status": "capacity_lower_bound_only_no_verified_path_within_offline_budget"
+        }
+      ],
+      "sources": [
+        {
+          "path": "T147/evaluation/business-diagnosis/single-service-bottlenecks/100-04-repair-fixed-i-01.json",
+          "sha256": "5f86c17878e86c7cd325f76d938b714177213e3202bf9638798db9092c1660ed"
+        }
+      ]
+    },
+    {
+      "case": "20-01",
+      "service": "TSV0008",
+      "type": "offline-single-service-probe",
+      "offlineSnapshots": [
+        {
+          "observedAtSec": 12.447663,
+          "demandBps": 5900000,
+          "oldPeakBps": 43920000,
+          "optimisticPeakLowerBoundBps": 43920000,
+          "status": "cannot_reduce_peak_without_other_service_changes"
+        },
+        {
+          "observedAtSec": 639.016153,
+          "demandBps": 5900000,
+          "oldPeakBps": 64793000,
+          "optimisticPeakLowerBoundBps": 43920000,
+          "expanded": 9,
+          "status": "feasible_at_proved_minimum_peak",
+          "predictedSatisfied": false
+        }
+      ],
+      "sources": [
+        {
+          "path": "T147/evaluation/business-diagnosis/single-service-bottlenecks/20-01-m1-fixed-i-01.json",
+          "sha256": "51c0a34ff4d57dc5f40d6697e087a7bcbfbc43d61f52a7e53c04a965596506ef"
+        },
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/service/20-01-g1-full-hold-01--20-01-g1-full-peak-01.json",
+          "sha256": "a212c0902aa022b640b18c8e7b3283cb5d709d0449e835621ceb7c94b5290ff4"
+        }
+      ],
+      "nativeMetSeconds": {
+        "A": 0,
+        "R2": 0
+      }
+    },
+    {
+      "case": "100-05",
+      "service": "TSV0010",
+      "type": "readback-versus-qos",
+      "media": "video",
+      "demandBps": "5600000",
+      "nativeMetSeconds": 0,
+      "changes": 2,
+      "afterFirstConfirmation": {
+        "avgDelayMs": 1009.839,
+        "packetLossRatio": 0.6,
+        "qosMeet": false
+      },
+      "windowServicePoints": {
+        "A": 3.112142,
+        "R1": 2.649467
+      },
+      "sources": [
+        {
+          "path": "T147/evaluation/gates/ops-checks/100-05-g1-full-total-01-TSV0010.json",
+          "sha256": "7f87d127546149d6f5ed4a706bca1a3f195d63719a71aab6d74d5b354bd73a0c"
+        },
+        {
+          "path": "T147/evaluation/gates/comparisons/full-roster-skills/service/100-05-g1-full-hold-01--100-05-g1-full-total-01.json",
+          "sha256": "a46d35c9a6340547b3f373bbad526e34073fa3d978a5530bf2b02ad96e39f82d"
+        }
+      ]
+    }
+  ],
+  "prefixReplays": [
+    {
+      "mode": "compact-first-steps",
+      "scale": 20,
+      "split": "train",
+      "orders": 10,
+      "realCalls": 4,
+      "choices": {
+        "C": 1,
+        "T": 1,
+        "I": 2
+      },
+      "decisionMethods": {
+        "deterministic_pruned": 3,
+        "no_authorized_changes": 3,
+        "gateway": 4
+      },
+      "minInputTokens": 739,
+      "maxInputTokens": 1048,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-compact-first-steps-01/20.json",
+        "sha256": "5b327795580f089da4e30509596d9162ada601d7281f78ebc53eb6fff87ba640"
+      }
+    },
+    {
+      "mode": "compact-first-steps",
+      "scale": 100,
+      "split": "train",
+      "orders": 35,
+      "realCalls": 4,
+      "choices": {
+        "T": 3,
+        "A": 1
+      },
+      "decisionMethods": {
+        "gateway": 4,
+        "no_authorized_changes": 29,
+        "deterministic_pruned": 2
+      },
+      "minInputTokens": 626,
+      "maxInputTokens": 1400,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-compact-first-steps-01/100.json",
+        "sha256": "114bb85f0b6f887a28df39bdd33bcdba3df362b7ccda92890a1de6085cd84012"
+      }
+    },
+    {
+      "mode": "native-first-steps",
+      "scale": 20,
+      "split": "train",
+      "orders": 10,
+      "realCalls": 4,
+      "choices": {
+        "A": 4
+      },
+      "decisionMethods": {
+        "deterministic_pruned": 3,
+        "no_authorized_changes": 3,
+        "gateway": 4
+      },
+      "minInputTokens": 809,
+      "maxInputTokens": 1126,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-native-first-steps-01/20.json",
+        "sha256": "d064b9d8677728c5ac4a148a215fbbaabd027be06ea10244d9d7005142e2caca"
+      }
+    },
+    {
+      "mode": "native-first-steps",
+      "scale": 100,
+      "split": "train",
+      "orders": 35,
+      "realCalls": 4,
+      "choices": {
+        "A": 4
+      },
+      "decisionMethods": {
+        "gateway": 4,
+        "no_authorized_changes": 29,
+        "deterministic_pruned": 2
+      },
+      "minInputTokens": 682,
+      "maxInputTokens": 1483,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-native-first-steps-01/100.json",
+        "sha256": "62d196839fbbb5a1267008e22438fff8c2a3bcd8a54d511833e63a3c0b5545a3"
+      }
+    },
+    {
+      "mode": "sealed-five-prefix",
+      "scale": 20,
+      "split": "train",
+      "orders": 10,
+      "realCalls": 4,
+      "choices": {
+        "A": 1,
+        "T": 1,
+        "I": 2
+      },
+      "decisionMethods": {
+        "deterministic_pruned": 3,
+        "no_authorized_changes": 3,
+        "gateway": 4
+      },
+      "minInputTokens": 739,
+      "maxInputTokens": 1021,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-sealed-five-prefix-01/20.json",
+        "sha256": "b67c964bcadc8bf181dac5d6e5ef0be3b941745ce2404b0800bb1c891bf8749c"
+      }
+    },
+    {
+      "mode": "sealed-five-prefix",
+      "scale": 100,
+      "split": "train",
+      "orders": 35,
+      "realCalls": 4,
+      "choices": {
+        "T": 3,
+        "A": 1
+      },
+      "decisionMethods": {
+        "gateway": 4,
+        "no_authorized_changes": 29,
+        "deterministic_pruned": 2
+      },
+      "minInputTokens": 626,
+      "maxInputTokens": 1373,
+      "officialWindows": 0,
+      "deviceWrites": 0,
+      "source": {
+        "path": "T147/evaluation/gates/g2-preparation/g2-sealed-five-prefix-01/100.json",
+        "sha256": "7c2dbee0f0e60dbd70b4fc2dd67231fde129eb730d570901021c73b2b45994e5"
+      }
+    }
+  ]
+}

@@ -32,7 +32,7 @@
 | **模型组** | 根据已送达观测选择合法工具，记录策略版本，比较两种规模上的效果 | `config/collab-selector.json` | [模型选策与采样](collab/model/README.md) · [本组痛点](docs/team-briefs/model.md) |
 | **知识库组** | 从实测工单提炼带适用条件与来源的决策短规则，与技能组、模型组对照验证业务效果 | `config/collab-rules-knowledge.json` | [只读检索与知识版本](collab/knowledge/README.md) · [本组痛点](docs/team-briefs/knowledge.md) |
 
-**系统集成与部署**维护 OM/RC、A2A、设备下发与读回，并负责双规模核验与发布。分组后端保留[仿真兼容接口](collab/simulator/README.md)和 `config/collab-simulator.json`。赛事环境使用[官方 HTTP 工单入口](docs/OFFICIAL_HTTP.md)。[联调与对照方法](docs/JOINT_OPTIMIZATION.md)
+**系统集成与部署**维护 OM/RC、A2A、设备下发与读回，并负责双规模核验与发布。分组后端保留[仿真兼容接口](collab/simulator/README.md)和 `config/collab-simulator.json`。赛事环境使用[官方 HTTP 工单入口](docs/OFFICIAL_HTTP.md)。[联调与对照方法](docs/JOINT_OPTIMIZATION.md) · [部署核查](docs/team-briefs/deployment.md) · [逐业务案例与回执索引](docs/team-briefs/resources.md)
 
 > **组件配置与模型动作目录**
 >
