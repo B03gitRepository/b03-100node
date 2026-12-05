@@ -26,11 +26,11 @@
 
 ## 二、三个研发组的入口
 
-| 研发组 | 负责的工作 | 分组后端配置示例 | 开工手册 |
+| 研发组 | 负责的工作 | 分组后端配置示例 | 开工手册 · [当前痛点](docs/team-briefs/README.md) |
 |---|---|---|---|
-| **技能组** | 逐项诊断失保业务，在原带宽、QoS 和写权限下求解路径，对照读回和业务结果 | `config/collab-rules.json` | [业务诊断与调度规则](collab/rules/README.md) |
-| **模型组** | 根据已送达观测选择合法工具，记录策略版本，比较两种规模上的效果 | `config/collab-selector.json` | [模型选策与采样](collab/model/README.md) |
-| **知识库组** | 从实测工单提炼带适用条件与来源的决策短规则，与技能组、模型组对照验证业务效果 | `config/collab-rules-knowledge.json` | [只读检索与知识版本](collab/knowledge/README.md) |
+| **技能组** | 逐项诊断失保业务，在原带宽、QoS 和写权限下求解路径，对照读回和业务结果 | `config/collab-rules.json` | [业务诊断与调度规则](collab/rules/README.md) · [本组痛点](docs/team-briefs/skills.md) |
+| **模型组** | 根据已送达观测选择合法工具，记录策略版本，比较两种规模上的效果 | `config/collab-selector.json` | [模型选策与采样](collab/model/README.md) · [本组痛点](docs/team-briefs/model.md) |
+| **知识库组** | 从实测工单提炼带适用条件与来源的决策短规则，与技能组、模型组对照验证业务效果 | `config/collab-rules-knowledge.json` | [只读检索与知识版本](collab/knowledge/README.md) · [本组痛点](docs/team-briefs/knowledge.md) |
 
 **系统集成与部署**维护 OM/RC、A2A、设备下发与读回，并负责双规模核验与发布。分组后端保留[仿真兼容接口](collab/simulator/README.md)和 `config/collab-simulator.json`。赛事环境使用[官方 HTTP 工单入口](docs/OFFICIAL_HTTP.md)。[联调与对照方法](docs/JOINT_OPTIMIZATION.md)
 
